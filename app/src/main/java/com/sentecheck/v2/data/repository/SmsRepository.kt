@@ -7,6 +7,7 @@ import android.telephony.SubscriptionManager
 import android.util.Log
 import com.sentecheck.v2.BuildConfig
 import com.sentecheck.v2.data.db.AppDatabase
+import com.sentecheck.v2.data.db.entity.Merchant
 import com.sentecheck.v2.data.db.entity.Transaction
 import com.sentecheck.v2.data.parser.ParsedTransaction
 import com.sentecheck.v2.data.parser.SmsParser
@@ -44,6 +45,7 @@ class SmsRepository(
 
     private val EAT = ZoneId.of("Africa/Kampala")
     private val transactionDao = database.transactionDao()
+    private val merchantDao    = database.merchantDao()
 
     // -----------------------------------------------------------------------
     // Backfill — import historical SMS in batch
@@ -126,7 +128,14 @@ class SmsRepository(
         val hash = contentHash(parsed)
         if (transactionDao.findByContentHash(hash, parsed.timestamp) != null) return false
 
-        val entity = parsed.toEntity(smsId = sms.id, contentHash = hash, deviceId = deviceId)
+        val merchantId = parsed.merchantRaw?.takeIf { it.isNotBlank() }
+            ?.let { getOrCreateMerchant(it) }
+        val entity = parsed.toEntity(
+            smsId      = sms.id,
+            contentHash = hash,
+            deviceId   = deviceId,
+            merchantId = merchantId
+        )
         val rowId = transactionDao.insert(entity)
         return rowId != -1L
     }
@@ -244,6 +253,18 @@ class SmsRepository(
     // Helpers
     // -----------------------------------------------------------------------
 
+    private suspend fun getOrCreateMerchant(rawSender: String): Long? {
+        merchantDao.findByRawSender(rawSender)?.let { return it.id }
+        val newMerchant = Merchant(
+            rawSender   = rawSender,
+            displayName = rawSender,
+            category    = "OTHER",
+            confirmed   = false
+        )
+        val id = merchantDao.insert(newMerchant)
+        return if (id != -1L) id else null
+    }
+
     private fun contentHash(parsed: ParsedTransaction): String {
         val minuteTs = (parsed.timestamp / 60_000L) * 60_000L
         val input = "${parsed.amount}|${parsed.type.name}|$minuteTs|${parsed.merchantRaw ?: ""}"
@@ -259,14 +280,15 @@ class SmsRepository(
     private fun ParsedTransaction.toEntity(
         smsId: String,
         contentHash: String,
-        deviceId: String
+        deviceId: String,
+        merchantId: Long? = null
     ) = Transaction(
         smsId = smsId,
         simSlot = simSlot,
         rawBody = rawBody,
         amount = amount,
         type = type.name,
-        merchantId = null,
+        merchantId = merchantId,
         personId = null,
         timestamp = timestamp,
         monthKey = computeMonthKey(timestamp),
