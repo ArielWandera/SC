@@ -1,3 +1,67 @@
 <resources>
     <string name="app_name">SenteCheck</string>
+
+    <!-- Onboarding shared -->
+    <string name="onboarding_step">Step %1$d of %2$d</string>
+    <string name="back">Back</string>
+    <string name="next">Next</string>
+    <string name="continue_label">Continue</string>
+    <string name="skip">Skip for now</string>
+
+    <!-- Welcome / Consent (Step 1) -->
+    <string name="welcome_title">Welcome to SenteCheck</string>
+    <string name="welcome_subtitle">Your personal Mobile Money tracker — built for Uganda.</string>
+    <string name="consent_heading">Before we begin</string>
+    <string name="consent_reads_title">What we read</string>
+    <string name="consent_reads_body">Mobile Money SMS from MTN and Airtel Uganda only, filtered by keywords like "UGX" and "MoMo".</string>
+    <string name="consent_stores_title">What we store</string>
+    <string name="consent_stores_body">Transaction amounts, merchant names, and timestamps — stored encrypted on this device only.</string>
+    <string name="consent_no_title">What we do NOT do</string>
+    <string name="consent_no_body">No data ever leaves this phone. No server. No account. No internet access.</string>
+    <string name="consent_rights_title">Your rights</string>
+    <string name="consent_rights_body">You can delete all your data at any time from Settings → Delete all data.</string>
+    <string name="consent_continue">I understand, continue</string>
+    <string name="consent_exit">Exit</string>
+
+    <!-- SMS Permission (Step 2) -->
+    <string name="permission_title">SMS Access</string>
+    <string name="permission_body">SenteCheck needs permission to read your SMS messages to detect Mobile Money transactions.\n\nYour messages never leave this phone — everything is processed locally and stored encrypted on your device.</string>
+    <string name="permission_grant">Grant SMS permission</string>
+    <string name="permission_denied_title">Permission required</string>
+    <string name="permission_denied_body">SenteCheck cannot work without SMS access. Please grant permission to continue.</string>
+    <string name="permission_open_settings">Open app settings</string>
+    <string name="permission_notification_rationale">Allow SenteCheck to notify you when a new Mobile Money transaction is detected.</string>
+
+    <!-- SIM Setup (Step 3) -->
+    <string name="sim_setup_title">Your SIM Cards</string>
+    <string name="sim_setup_body">Label each SIM so SenteCheck knows which one is your Mobile Money account.</string>
+    <string name="sim_slot_label">SIM %1$d</string>
+    <string name="sim_label_mtn">MTN MoMo</string>
+    <string name="sim_label_airtel">Airtel Money</string>
+    <string name="sim_label_data">Data Only / Other</string>
+
+    <!-- Backfill (Step 4) -->
+    <string name="backfill_title">Import History</string>
+    <string name="backfill_body">How far back would you like to import your Mobile Money transactions?</string>
+    <string name="backfill_100">Last 100 messages</string>
+    <string name="backfill_500">Last 500 messages</string>
+    <string name="backfill_1000">Last 1,000 messages</string>
+    <string name="backfill_all">All messages</string>
+    <string name="backfill_start">Start import</string>
+    <string name="backfill_progress">Importing %1$d of %2$d messages…</string>
+    <string name="backfill_done">Import complete — %1$d transactions found</string>
+
+    <!-- Battery Optimisation (Step 5) -->
+    <string name="battery_title">Background Access</string>
+    <string name="battery_body">To detect new transactions the moment they arrive, SenteCheck needs to run in the background.\n\nWithout this, you may miss transactions if the app is closed.</string>
+    <string name="battery_action">Disable battery optimisation</string>
+    <string name="battery_samsung">On Samsung: Settings → Device Care → Battery → Background usage limits → add SenteCheck to \'Never sleeping apps\'.</string>
+    <string name="battery_xiaomi">On Xiaomi / Redmi: Settings → Apps → Manage apps → SenteCheck → Battery saver → No restrictions.</string>
+    <string name="battery_tecno">On Tecno / Infinix: Settings → Battery → Power saving exclusions → add SenteCheck.</string>
+
+    <!-- Privacy policy (shown in Settings) -->
+    <string name="privacy_policy">SenteCheck reads your SMS messages to detect mobile money transactions. All data is stored encrypted on your device. Nothing is transmitted to any server. SenteCheck has no internet access by design.</string>
+
+    <!-- Uninstall warning -->
+    <string name="uninstall_warning">⚠ Uninstalling SenteCheck deletes all your transactions, loans, and data permanently. Export a CSV backup before uninstalling.</string>
 </resources>
