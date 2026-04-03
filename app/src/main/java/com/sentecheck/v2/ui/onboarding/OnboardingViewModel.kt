@@ -83,7 +83,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
                 DetectedSim(
                     slotIndex   = slot,
                     carrierName = info.carrierName?.toString() ?: "SIM ${slot + 1}",
-                    phoneNumber = info.number ?: ""
+                    phoneNumber = @Suppress("DEPRECATION") info.number ?: ""
                 )
             }.sortedBy { it.slotIndex }
         } catch (_: SecurityException) {

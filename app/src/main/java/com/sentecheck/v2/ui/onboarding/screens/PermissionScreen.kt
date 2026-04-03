@@ -38,7 +38,7 @@ import com.sentecheck.v2.ui.onboarding.OnboardingViewModel
 @Composable
 fun PermissionScreen(
     navController: NavController,
-    viewModel: OnboardingViewModel
+    @Suppress("UNUSED_PARAMETER") viewModel: OnboardingViewModel
 ) {
     val context = LocalContext.current
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
@@ -58,13 +58,6 @@ fun PermissionScreen(
         } else {
             permissionDenied = true
         }
-    }
-
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {
-        // Notification permission is optional — proceed regardless
-        navController.navigate(Screen.SimSetup.route)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
