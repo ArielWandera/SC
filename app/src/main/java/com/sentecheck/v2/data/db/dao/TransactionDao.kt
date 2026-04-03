@@ -34,13 +34,70 @@ interface TransactionDao {
     fun getByMonth(monthKey: String): Flow<List<Transaction>>
 
     @Query("""
-        SELECT * FROM transactions t
+        SELECT t.* FROM transactions t
+        LEFT JOIN merchants m ON t.merchant_id = m.id
+        LEFT JOIN people p ON t.person_id = p.id
         WHERE t.is_deleted = 0
           AND (t.raw_body LIKE '%' || :query || '%'
-               OR t.note LIKE '%' || :query || '%')
+               OR t.note LIKE '%' || :query || '%'
+               OR m.display_name LIKE '%' || :query || '%'
+               OR p.name LIKE '%' || :query || '%')
         ORDER BY t.timestamp DESC
     """)
     fun search(query: String): PagingSource<Int, Transaction>
+
+    @Query("""
+        SELECT * FROM transactions
+        WHERE merchant_id = :merchantId AND is_deleted = 0
+        ORDER BY timestamp DESC
+    """)
+    fun getByMerchantPaged(merchantId: Long): PagingSource<Int, Transaction>
+
+    @Query("""
+        SELECT * FROM transactions
+        WHERE person_id = :personId AND is_deleted = 0
+        ORDER BY timestamp DESC
+    """)
+    fun getByPersonPaged(personId: Long): PagingSource<Int, Transaction>
+
+    @Query("""
+        SELECT SUM(amount) FROM transactions
+        WHERE merchant_id = :merchantId
+          AND type IN ('SENT','MERCHANT_PAYMENT','AIRTIME','WITHDRAWAL')
+          AND is_internal_transfer = 0
+          AND is_deleted = 0
+    """)
+    suspend fun sumOutForMerchant(merchantId: Long): Long?
+
+    @Query("""
+        SELECT month_key, SUM(amount) as total
+        FROM transactions
+        WHERE merchant_id = :merchantId
+          AND type IN ('SENT','MERCHANT_PAYMENT','AIRTIME','WITHDRAWAL')
+          AND is_internal_transfer = 0
+          AND is_deleted = 0
+        GROUP BY month_key
+        ORDER BY month_key ASC
+    """)
+    suspend fun monthlyTotalsForMerchant(merchantId: Long): List<MonthlyMerchantTotal>
+
+    @Query("""
+        SELECT SUM(amount) FROM transactions
+        WHERE person_id = :personId
+          AND type IN ('SENT','MERCHANT_PAYMENT')
+          AND is_internal_transfer = 0
+          AND is_deleted = 0
+    """)
+    suspend fun sumSentToPerson(personId: Long): Long?
+
+    @Query("""
+        SELECT SUM(amount) FROM transactions
+        WHERE person_id = :personId
+          AND type IN ('RECEIVED')
+          AND is_internal_transfer = 0
+          AND is_deleted = 0
+    """)
+    suspend fun sumReceivedFromPerson(personId: Long): Long?
 
     @Query("SELECT * FROM transactions WHERE sms_id = :smsId LIMIT 1")
     suspend fun getBySmsId(smsId: String): Transaction?
@@ -144,5 +201,10 @@ interface TransactionDao {
 
 data class MerchantTotal(
     val merchant_id: Long,
+    val total: Long
+)
+
+data class MonthlyMerchantTotal(
+    val month_key: String,
     val total: Long
 )
