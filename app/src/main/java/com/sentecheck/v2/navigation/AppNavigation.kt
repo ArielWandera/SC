@@ -32,6 +32,8 @@ import com.sentecheck.v2.ui.onboarding.screens.SimSetupScreen
 import com.sentecheck.v2.ui.onboarding.screens.WelcomeScreen
 import com.sentecheck.v2.ui.loans.LoanScreen
 import com.sentecheck.v2.ui.loans.LoanViewModel
+import com.sentecheck.v2.ui.settings.SettingsScreen
+import com.sentecheck.v2.ui.settings.SettingsViewModel
 import com.sentecheck.v2.ui.people.PeopleScreen
 import com.sentecheck.v2.ui.people.PeopleViewModel
 import com.sentecheck.v2.ui.transactions.TransactionListScreen
@@ -145,10 +147,13 @@ fun AppNavHost(
                 }
             }
             composable(Screen.Settings.route) {
-                MainScaffold(navController) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Settings — Phase 5")
+                val vm: SettingsViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { SettingsViewModel(app.securePrefs, app.database) }
                     }
+                )
+                MainScaffold(navController) {
+                    SettingsScreen(navController, vm)
                 }
             }
             composable(Screen.People.route) {
