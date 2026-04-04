@@ -2,21 +2,27 @@ package com.sentecheck.v2
 
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.sentecheck.v2.navigation.AppNavHost
 import com.sentecheck.v2.navigation.Screen
+import com.sentecheck.v2.security.BiometricLockManager
+import com.sentecheck.v2.security.LockState
+import com.sentecheck.v2.ui.lock.LockScreen
+import com.sentecheck.v2.ui.lock.NoLockScreenWarning
 import com.sentecheck.v2.ui.theme.SenteCheckTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,14 +69,74 @@ class MainActivity : ComponentActivity() {
         setContent {
             SenteCheckTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    val navController = rememberNavController()
-                    AppNavHost(
-                        navController    = navController,
-                        startDestination = startDestination,
-                        app              = app
-                    )
+
+                    val lockState by BiometricLockManager.lockState.collectAsState()
+
+                    when (lockState) {
+                        LockState.LOCKED -> {
+                            LockScreen(
+                                onUnlockClicked = {
+                                    BiometricLockManager.prompt(
+                                        activity = this@MainActivity,
+                                        onNoLockScreen = {
+                                            // State transitions to NO_LOCK_SCREEN inside prompt()
+                                        }
+                                    )
+                                }
+                            )
+                        }
+
+                        LockState.NO_LOCK_SCREEN -> {
+                            // Show warning once; remember it so it never shows again
+                            if (!securePrefs.noLockScreenWarned) {
+                                NoLockScreenWarning(
+                                    onDismiss = {
+                                        securePrefs.noLockScreenWarned = true
+                                        BiometricLockManager.forceUnlock()
+                                    }
+                                )
+                            } else {
+                                // Already warned previously — just let them in
+                                BiometricLockManager.forceUnlock()
+                                AppContent(app, startDestination)
+                            }
+                        }
+
+                        LockState.UNLOCKED -> {
+                            AppContent(app, startDestination)
+                        }
+                    }
                 }
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        // Decides whether to prompt based on cold launch vs. background time
+        BiometricLockManager.onAppForegrounded(this)
+
+        // If already LOCKED, trigger the prompt immediately — no tap required
+        if (BiometricLockManager.lockState.value == LockState.LOCKED) {
+            BiometricLockManager.prompt(
+                activity = this,
+                onNoLockScreen = { /* handled in setContent */ }
+            )
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        BiometricLockManager.onAppBackgrounded()
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun AppContent(app: SenteCheckApp, startDestination: String) {
+    val navController = rememberNavController()
+    AppNavHost(
+        navController    = navController,
+        startDestination = startDestination,
+        app              = app
+    )
 }
