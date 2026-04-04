@@ -20,3 +20,13 @@ replay_pid*.log
 
 # Android Studio project files
 .idea/
+
+# Release keystore — NEVER commit these
+*.jks
+*.keystore
+keystore.properties
+
+# Release APK / AAB outputs — distribute these manually, not via git
+app/release/
+*.apk
+*.aab

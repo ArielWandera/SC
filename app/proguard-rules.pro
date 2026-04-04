@@ -32,3 +32,25 @@
 
 # SenteCheck entities — never obfuscate DB model classes
 -keep class com.sentecheck.v2.data.db.entity.** { *; }
+
+# Parser data classes — used via reflection in tests
+-keep class com.sentecheck.v2.data.parser.** { *; }
+
+# Kotlin metadata — needed for coroutines and sealed classes
+-keepattributes *Annotation*
+-keepattributes Signature
+-keepattributes SourceFile,LineNumberTable
+
+# Coroutines
+-keepclassmembernames class kotlinx.** {
+    volatile <fields>;
+}
+
+# Tink / EncryptedSharedPreferences — annotation classes that are
+# compile-time only and do not exist in the final APK
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn javax.annotation.concurrent.**
+
+# JSR-305 null-safety annotations used by Guava / Tink
+-dontwarn com.google.common.**
