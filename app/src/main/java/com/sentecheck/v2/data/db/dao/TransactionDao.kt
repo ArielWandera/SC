@@ -195,6 +195,12 @@ interface TransactionDao {
     @Query("UPDATE transactions SET is_deleted = 1 WHERE id = :id")
     suspend fun softDelete(id: Long)
 
+    @Query("SELECT * FROM transactions WHERE is_deleted = 0 ORDER BY timestamp DESC")
+    suspend fun getAllForExport(): List<Transaction>
+
+    @Query("DELETE FROM transactions WHERE timestamp < :cutoffMs AND is_deleted = 0")
+    suspend fun deleteOlderThan(cutoffMs: Long)
+
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
 }
