@@ -30,6 +30,8 @@ import com.sentecheck.v2.ui.onboarding.screens.BatteryScreen
 import com.sentecheck.v2.ui.onboarding.screens.PermissionScreen
 import com.sentecheck.v2.ui.onboarding.screens.SimSetupScreen
 import com.sentecheck.v2.ui.onboarding.screens.WelcomeScreen
+import com.sentecheck.v2.ui.loans.LoanScreen
+import com.sentecheck.v2.ui.loans.LoanViewModel
 import com.sentecheck.v2.ui.people.PeopleScreen
 import com.sentecheck.v2.ui.people.PeopleViewModel
 import com.sentecheck.v2.ui.transactions.TransactionListScreen
@@ -133,10 +135,13 @@ fun AppNavHost(
                 }
             }
             composable(Screen.Loans.route) {
-                MainScaffold(navController) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Loans — Phase 4")
+                val vm: LoanViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { LoanViewModel(app.database.loanDao()) }
                     }
+                )
+                MainScaffold(navController) {
+                    LoanScreen(navController, vm)
                 }
             }
             composable(Screen.Settings.route) {
