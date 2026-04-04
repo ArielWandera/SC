@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.sentecheck.v2.data.db.AppDatabase
 import com.sentecheck.v2.data.prefs.SecurePrefs
+import com.sentecheck.v2.data.repository.SmsRepository
+import com.sentecheck.v2.notification.TransactionNotifier
 import com.sentecheck.v2.security.DatabaseKeyManager
 import net.sqlcipher.database.SupportFactory
 import java.io.File
@@ -13,6 +15,14 @@ import java.util.Date
 class SenteCheckApp : Application() {
 
     val securePrefs: SecurePrefs by lazy { SecurePrefs(this) }
+
+    val smsRepository: SmsRepository by lazy {
+        SmsRepository(
+            context  = this,
+            database = database,
+            deviceId = securePrefs.deviceId
+        )
+    }
 
     // Lazy — SQLCipher key derivation runs on first access (off main thread via ViewModel)
     val database: AppDatabase by lazy {
@@ -26,6 +36,7 @@ class SenteCheckApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        TransactionNotifier.createChannels(this)
         Thread.setDefaultUncaughtExceptionHandler(LocalCrashHandler(this))
     }
 }

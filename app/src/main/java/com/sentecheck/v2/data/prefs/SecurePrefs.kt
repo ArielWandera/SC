@@ -60,16 +60,21 @@ class SecurePrefs(context: Context) {
         get() = prefs.getBoolean(KEY_STORE_RAW_SMS, true)
         set(value) { prefs.edit().putBoolean(KEY_STORE_RAW_SMS, value).apply() }
 
+    var lastSyncTimestamp: Long
+        get() = prefs.getLong(KEY_LAST_SYNC_TIMESTAMP, 0L)
+        set(value) { prefs.edit().putLong(KEY_LAST_SYNC_TIMESTAMP, value).apply() }
+
     fun clearAll() = prefs.edit().clear().apply()
 
     companion object {
-        private const val KEY_DEVICE_ID            = "device_id"
-        private const val KEY_CONSENT_TIMESTAMP    = "consent_timestamp"
-        private const val KEY_ONBOARDING_COMPLETE  = "onboarding_complete"
+        private const val KEY_DEVICE_ID             = "device_id"
+        private const val KEY_CONSENT_TIMESTAMP     = "consent_timestamp"
+        private const val KEY_ONBOARDING_COMPLETE   = "onboarding_complete"
         private const val KEY_NO_LOCK_SCREEN_WARNED = "no_lock_screen_warned"
-        private const val KEY_COACH_MARKS_SHOWN    = "coach_marks_shown"
-        private const val KEY_IS_PREMIUM           = "is_premium"
-        private const val KEY_DATA_RETENTION_YEARS = "data_retention_years"
-        private const val KEY_STORE_RAW_SMS        = "store_raw_sms"
+        private const val KEY_COACH_MARKS_SHOWN     = "coach_marks_shown"
+        private const val KEY_IS_PREMIUM            = "is_premium"
+        private const val KEY_DATA_RETENTION_YEARS  = "data_retention_years"
+        private const val KEY_STORE_RAW_SMS         = "store_raw_sms"
+        private const val KEY_LAST_SYNC_TIMESTAMP   = "last_sync_timestamp"
     }
 }
