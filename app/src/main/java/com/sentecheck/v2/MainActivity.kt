@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.sentecheck.v2.navigation.AppNavHost
 import com.sentecheck.v2.navigation.Screen
+import com.sentecheck.v2.SenteCheckApp
 import com.sentecheck.v2.ui.theme.SenteCheckTheme
 
 class MainActivity : ComponentActivity() {
@@ -38,7 +39,8 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     AppNavHost(
                         navController    = navController,
-                        startDestination = startDestination
+                        startDestination = startDestination,
+                        app              = application as SenteCheckApp
                     )
                 }
             }
