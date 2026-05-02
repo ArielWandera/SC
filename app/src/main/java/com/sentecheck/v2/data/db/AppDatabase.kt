@@ -10,6 +10,7 @@ import com.sentecheck.v2.data.db.dao.MerchantDao
 import com.sentecheck.v2.data.db.dao.PersonDao
 import com.sentecheck.v2.data.db.dao.SimProfileDao
 import com.sentecheck.v2.data.db.dao.TransactionDao
+import com.sentecheck.v2.data.db.dao.UserBundleDao
 import com.sentecheck.v2.data.db.entity.AppSetting
 import com.sentecheck.v2.data.db.entity.Loan
 import com.sentecheck.v2.data.db.entity.LoanPayment
@@ -17,6 +18,8 @@ import com.sentecheck.v2.data.db.entity.Merchant
 import com.sentecheck.v2.data.db.entity.Person
 import com.sentecheck.v2.data.db.entity.SimProfile
 import com.sentecheck.v2.data.db.entity.Transaction
+import com.sentecheck.v2.data.db.entity.UserBundle
+import com.sentecheck.v2.data.db.migrations.MIGRATION_2_3
 import android.util.Log
 
 @Database(
@@ -27,9 +30,10 @@ import android.util.Log
         Loan::class,
         LoanPayment::class,
         SimProfile::class,
-        AppSetting::class
+        AppSetting::class,
+        UserBundle::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -40,6 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun loanDao(): LoanDao
     abstract fun simProfileDao(): SimProfileDao
     abstract fun appSettingDao(): AppSettingDao
+    abstract fun userBundleDao(): UserBundleDao
 
     companion object {
         const val DATABASE_NAME = "sentecheck.db"

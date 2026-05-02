@@ -2,6 +2,7 @@ package com.sentecheck.v2
 
 import android.os.Bundle
 import android.view.WindowManager
+import com.sentecheck.v2.BuildConfig
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.sentecheck.v2.navigation.AppNavHost
+import com.sentecheck.v2.navigation.MAIN_GRAPH
+import com.sentecheck.v2.navigation.ONBOARDING_GRAPH
 import com.sentecheck.v2.navigation.Screen
 import com.sentecheck.v2.security.BiometricLockManager
 import com.sentecheck.v2.security.LockState
@@ -37,9 +40,9 @@ class MainActivity : AppCompatActivity() {
         val securePrefs = app.securePrefs
 
         val startDestination = if (securePrefs.onboardingComplete) {
-            Screen.Home.route
+            MAIN_GRAPH
         } else {
-            Screen.Welcome.route
+            ONBOARDING_GRAPH
         }
 
         // Catch up on any SMS that arrived while the app was closed
@@ -62,6 +65,8 @@ class MainActivity : AppCompatActivity() {
 
                 // Re-parse any transactions from an older parser version
                 app.smsRepository.reParseStaleTransactions()
+                // Log and re-parse stored UNKNOWNs (catches parser bug fixes)
+                if (BuildConfig.DEBUG) app.smsRepository.reParseUnknowns()
             }
         }
 

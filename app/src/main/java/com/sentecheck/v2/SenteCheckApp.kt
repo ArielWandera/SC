@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.sentecheck.v2.data.db.AppDatabase
+import com.sentecheck.v2.data.db.migrations.MIGRATION_1_2
+import com.sentecheck.v2.data.db.migrations.MIGRATION_2_3
 import com.sentecheck.v2.data.prefs.SecurePrefs
 import com.sentecheck.v2.data.repository.SmsRepository
 import com.sentecheck.v2.notification.TransactionNotifier
@@ -30,6 +32,7 @@ class SenteCheckApp : Application() {
         Room.databaseBuilder(this, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
             .openHelperFactory(SupportFactory(key))
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .addCallback(AppDatabase.callback)
             .build()
     }

@@ -30,6 +30,8 @@ import com.sentecheck.v2.ui.onboarding.screens.BatteryScreen
 import com.sentecheck.v2.ui.onboarding.screens.PermissionScreen
 import com.sentecheck.v2.ui.onboarding.screens.SimSetupScreen
 import com.sentecheck.v2.ui.onboarding.screens.WelcomeScreen
+import com.sentecheck.v2.ui.insights.InsightsScreen
+import com.sentecheck.v2.ui.insights.InsightsViewModel
 import com.sentecheck.v2.ui.loans.LoanScreen
 import com.sentecheck.v2.ui.loans.LoanViewModel
 import com.sentecheck.v2.ui.settings.SettingsScreen
@@ -49,12 +51,24 @@ sealed class Screen(val route: String) {
 
     // Main
     object Home         : Screen("home")
-    object Transactions : Screen("transactions")
+    object Transactions : Screen("transactions") {
+        const val routePattern = "transactions?monthKey={monthKey}&direction={direction}"
+        fun deepLink(monthKey: String? = null, direction: String? = null): String {
+            val parts = buildList {
+                monthKey?.let  { add("monthKey=$it") }
+                direction?.let { add("direction=$it") }
+            }.joinToString("&")
+            return if (parts.isEmpty()) route else "$route?$parts"
+        }
+    }
     object Loans        : Screen("loans")
     object Settings     : Screen("settings")
 
     // People
     object People : Screen("people")
+
+    // Insights
+    object Insights : Screen("insights")
 
     // Detail
     object MerchantDetail : Screen("merchant/{merchantId}") {
@@ -62,8 +76,8 @@ sealed class Screen(val route: String) {
     }
 }
 
-private const val ONBOARDING_GRAPH = "onboarding"
-private const val MAIN_GRAPH       = "main"
+internal const val ONBOARDING_GRAPH = "onboarding"
+internal const val MAIN_GRAPH       = "main"
 
 @Composable
 fun AppNavHost(
@@ -79,8 +93,9 @@ fun AppNavHost(
             merchantDao    = app.database.merchantDao()
         )
     }
-    val personDao    = remember { app.database.personDao() }
-    val featureFlags = remember { LocalFeatureFlags(app.securePrefs) }
+    val personDao      = remember { app.database.personDao() }
+    val simProfileDao  = remember { app.database.simProfileDao() }
+    val featureFlags   = remember { LocalFeatureFlags(app.securePrefs) }
 
     NavHost(
         navController    = navController,
@@ -128,23 +143,40 @@ fun AppNavHost(
                     DashboardScreen(navController, vm)
                 }
             }
-            composable(Screen.Transactions.route) {
+            composable(
+                route     = Screen.Transactions.routePattern,
+                arguments = listOf(
+                    navArgument("monthKey")  { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("direction") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { entry ->
+                val monthKey  = entry.arguments?.getString("monthKey")
+                val direction = entry.arguments?.getString("direction")
                 val vm: TransactionListViewModel = viewModel(
-                    factory = viewModelFactory { initializer { TransactionListViewModel(repository) } }
+                    factory = viewModelFactory { initializer {
+                        TransactionListViewModel(repository, simProfileDao, monthKey, direction)
+                    }}
                 )
                 MainScaffold(navController) {
                     TransactionListScreen(navController, vm)
                 }
             }
+            composable(Screen.Insights.route) {
+                val vm: InsightsViewModel = viewModel(
+                    factory = viewModelFactory { initializer { InsightsViewModel(repository) } }
+                )
+                MainScaffold(navController) {
+                    InsightsScreen(vm)
+                }
+            }
+            // Loans accessible from Settings — no bottom nav slot
             composable(Screen.Loans.route) {
                 val vm: LoanViewModel = viewModel(
                     factory = viewModelFactory {
                         initializer { LoanViewModel(app.database.loanDao()) }
                     }
                 )
-                MainScaffold(navController) {
-                    LoanScreen(navController, vm)
-                }
+                LoanScreen(navController, vm)
             }
             composable(Screen.Settings.route) {
                 val vm: SettingsViewModel = viewModel(
@@ -152,9 +184,8 @@ fun AppNavHost(
                         initializer { SettingsViewModel(app.securePrefs, app.database) }
                     }
                 )
-                MainScaffold(navController) {
-                    SettingsScreen(navController, vm)
-                }
+                // Settings has no bottom nav — it's a utility, not a destination
+                SettingsScreen(navController, vm)
             }
             composable(Screen.People.route) {
                 val vm: PeopleViewModel = viewModel(
@@ -162,7 +193,9 @@ fun AppNavHost(
                         initializer { PeopleViewModel(personDao, repository, featureFlags) }
                     }
                 )
-                PeopleScreen(navController, vm)
+                MainScaffold(navController) {
+                    PeopleScreen(navController, vm)
+                }
             }
             composable(
                 route     = Screen.MerchantDetail.route,

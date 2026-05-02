@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.sentecheck.v2.navigation.Screen
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +52,15 @@ fun SettingsScreen(
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
 
+    // Navigate to Welcome (clear back stack) once delete-all is complete
+    LaunchedEffect(state.resetComplete) {
+        if (state.resetComplete) {
+            navController.navigate(Screen.Welcome.route) {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+
     // Launch share chooser when exportIntent is ready
     val shareLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -65,6 +76,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -75,6 +87,23 @@ fun SettingsScreen(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 8.dp)
         )
+
+        // ---- Tools ----
+        SectionHeader("Tools")
+
+        OutlinedButton(
+            onClick = { navController.navigate(Screen.Loans.route) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Loan Calculator") }
+
+        Spacer(Modifier.height(4.dp))
+
+        OutlinedButton(
+            onClick = { navController.navigate(Screen.Backfill.route) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Import more SMS") }
+
+        Divider(modifier = Modifier.padding(vertical = 12.dp))
 
         // ---- Data ----
         SectionHeader("Data")

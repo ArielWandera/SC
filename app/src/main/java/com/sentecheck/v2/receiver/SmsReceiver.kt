@@ -41,13 +41,8 @@ class SmsReceiver : BroadcastReceiver() {
                         subscriptionId = subscriptionId
                     )
 
-                    val inserted = smsRepo.insertSingle(rawSms)
-                    if (inserted) {
-                        val parsed = com.sentecheck.v2.data.parser.SmsParser.parse(
-                            body      = rawSms.body,
-                            simSlot   = 0,
-                            timestamp = rawSms.date
-                        )
+                    val parsed = smsRepo.insertSingle(rawSms)
+                    if (parsed != null) {
                         TransactionNotifier.notifyTransaction(
                             context        = context,
                             parsed         = parsed,

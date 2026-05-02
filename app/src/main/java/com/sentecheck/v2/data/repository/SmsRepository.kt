@@ -15,7 +15,7 @@ import com.sentecheck.v2.data.parser.TransactionType
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
@@ -51,14 +51,17 @@ class SmsRepository(
     // Backfill — import historical SMS in batch
     // -----------------------------------------------------------------------
 
-    fun runBackfill(limit: Int): Flow<BackfillProgress> = flow {
-        val since = 0L  // full history for backfill; caller can restrict via last_sync
-        val smsList = querySmsInbox(since = since, limit = limit)
+    fun runBackfill(limit: Int): Flow<BackfillProgress> = channelFlow {
+        val smsList = querySmsInbox(since = 0L, limit = limit)
+        if (smsList == null) {
+            // null = SecurityException: permission revoked — signal with found = -1
+            send(BackfillProgress(found = -1, inserted = 0))
+            return@channelFlow
+        }
+
         val momoSms = smsList.filter { isMoMoSms(it.body) }
-
-        emit(BackfillProgress(found = momoSms.size, inserted = 0))
-
-        if (momoSms.isEmpty()) return@flow
+        send(BackfillProgress(found = momoSms.size, inserted = 0))
+        if (momoSms.isEmpty()) return@channelFlow
 
         val simSlotCache = mutableMapOf<Int, Int>()
         val parsed = momoSms.map { sms ->
@@ -69,13 +72,14 @@ class SmsRepository(
         }
 
         var inserted = 0
-        database.withTransaction {
-            parsed.chunked(100).forEach { chunk ->
+        // One transaction per chunk: process death mid-backfill commits completed chunks
+        parsed.chunked(100).forEach { chunk ->
+            database.withTransaction {
                 chunk.forEach { (sms, parsedTxn) ->
                     if (insertIfNew(sms, parsedTxn)) inserted++
                 }
-                emit(BackfillProgress(found = momoSms.size, inserted = inserted))
             }
+            send(BackfillProgress(found = momoSms.size, inserted = inserted))
         }
 
         if (BuildConfig.DEBUG) Log.d(TAG, "Backfill complete: $inserted/${momoSms.size} inserted")
@@ -86,7 +90,7 @@ class SmsRepository(
     // -----------------------------------------------------------------------
 
     suspend fun syncSince(since: Long): Int = withContext(Dispatchers.IO) {
-        val smsList = querySmsInbox(since = since)
+        val smsList = querySmsInbox(since = since) ?: return@withContext 0
         val momoSms = smsList.filter { isMoMoSms(it.body) }
         var inserted = 0
         val simSlotCache = mutableMapOf<Int, Int>()
@@ -107,10 +111,10 @@ class SmsRepository(
     // Single SMS insert (used by BroadcastReceiver)
     // -----------------------------------------------------------------------
 
-    suspend fun insertSingle(sms: RawSms): Boolean = withContext(Dispatchers.IO) {
+    suspend fun insertSingle(sms: RawSms): ParsedTransaction? = withContext(Dispatchers.IO) {
         val slot = resolveSimSlot(sms.subscriptionId)
         val parsed = SmsParser.parse(sms.body, simSlot = slot, timestamp = sms.date)
-        insertIfNew(sms, parsed)
+        if (insertIfNew(sms, parsed)) parsed else null
     }
 
     // -----------------------------------------------------------------------
@@ -192,11 +196,41 @@ class SmsRepository(
     }
 
     // -----------------------------------------------------------------------
+    // Debug: log and re-parse stored UNKNOWN transactions
+    // -----------------------------------------------------------------------
+
+    suspend fun reParseUnknowns() = withContext(Dispatchers.IO) {
+        val unknowns = transactionDao.getUnknownTransactions()
+        if (BuildConfig.DEBUG) Log.d(TAG, "reParseUnknowns: ${unknowns.size} stored unknowns")
+        unknowns.forEach { txn ->
+            val body = txn.rawBody ?: run {
+                if (BuildConfig.DEBUG) Log.w(TAG, "UNKNOWN id=${txn.id} has no rawBody")
+                return@forEach
+            }
+            if (BuildConfig.DEBUG) Log.w(TAG, "UNKNOWN id=${txn.id} SIM${txn.simSlot}:\n$body")
+            val reparsed = SmsParser.parse(body, simSlot = txn.simSlot, timestamp = txn.timestamp)
+            if (reparsed.type != TransactionType.UNKNOWN) {
+                if (BuildConfig.DEBUG) Log.d(TAG, "  → re-parsed as ${reparsed.type}")
+                val merchantId = reparsed.merchantRaw?.takeIf { it.isNotBlank() }
+                    ?.let { getOrCreateMerchant(it) }
+                transactionDao.update(
+                    txn.copy(
+                        type          = reparsed.type.name,
+                        amount        = reparsed.amount,
+                        merchantId    = merchantId,
+                        parserVersion = SmsParser.VERSION
+                    )
+                )
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // ContentResolver query
     // -----------------------------------------------------------------------
 
-    private fun querySmsInbox(since: Long, limit: Int = Int.MAX_VALUE): List<RawSms> {
-        val projection = arrayOf("_id", "address", "body", "date", "subscription_id")
+    private fun querySmsInbox(since: Long, limit: Int = Int.MAX_VALUE): List<RawSms>? {
+        val projection = arrayOf("_id", "address", "body", "date", "sub_id")
         val selection = if (since > 0) "date > ? AND body LIKE '%UGX%'" else "body LIKE '%UGX%'"
         val selectionArgs = if (since > 0) arrayOf(since.toString()) else null
         val sortOrder = if (limit < Int.MAX_VALUE) "date DESC LIMIT $limit" else "date DESC"
@@ -213,7 +247,7 @@ class SmsRepository(
                 val addrIdx = cursor.getColumnIndexOrThrow("address")
                 val bodyIdx = cursor.getColumnIndexOrThrow("body")
                 val dateIdx = cursor.getColumnIndexOrThrow("date")
-                val subIdx = cursor.getColumnIndex("subscription_id")
+                val subIdx = cursor.getColumnIndex("sub_id")
                 buildList {
                     while (cursor.moveToNext()) {
                         add(
@@ -228,6 +262,9 @@ class SmsRepository(
                     }
                 }
             } ?: emptyList()
+        } catch (e: SecurityException) {
+            if (BuildConfig.DEBUG) Log.e(TAG, "SMS permission denied", e)
+            null  // distinct from empty: caller must handle as permission revoked
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) Log.e(TAG, "ContentResolver query failed", e)
             emptyList()
@@ -294,6 +331,7 @@ class SmsRepository(
         monthKey = computeMonthKey(timestamp),
         isInternalTransfer = false,
         note = null,
+        feeAndTax = feeAndTax,
         contentHash = contentHash,
         parserVersion = SmsParser.VERSION,
         syncedAt = null,

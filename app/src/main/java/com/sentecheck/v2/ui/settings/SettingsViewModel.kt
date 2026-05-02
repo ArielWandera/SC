@@ -19,7 +19,8 @@ data class SettingsUiState(
     val showDeleteConfirm: Boolean = false,
     val showExportWarning: Boolean = false,
     val exportIntent: android.content.Intent? = null,
-    val isExporting: Boolean = false
+    val isExporting: Boolean = false,
+    val resetComplete: Boolean = false
 )
 
 class SettingsViewModel(
@@ -91,7 +92,7 @@ class SettingsViewModel(
                 database.openHelper.writableDatabase.execSQL("VACUUM")
             }
             prefs.clearAll()
-            _uiState.value = _uiState.value.copy(showDeleteConfirm = false)
+            _uiState.value = _uiState.value.copy(showDeleteConfirm = false, resetComplete = true)
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.sentecheck.v2.worker
 
 import android.content.Context
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -30,15 +31,22 @@ class BackfillWorker(
                 )
             }
             Result.success(workDataOf(KEY_FOUND to lastFound, KEY_INSERTED to lastInserted))
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            // Biometric key invalidated (new fingerprint enrolled) — do not retry
+            Result.failure(workDataOf(KEY_ERROR to "key_invalidated"))
+        } catch (e: SecurityException) {
+            // SMS permission revoked — do not retry, surface to UI
+            Result.failure(workDataOf(KEY_ERROR to "permission_denied"))
         } catch (e: Exception) {
             if (runAttemptCount < 2) Result.retry() else Result.failure()
         }
     }
 
     companion object {
-        const val WORK_NAME   = "backfill"
-        const val KEY_LIMIT   = "limit"
-        const val KEY_FOUND   = "found"
+        const val WORK_NAME    = "backfill"
+        const val KEY_LIMIT    = "limit"
+        const val KEY_FOUND    = "found"
         const val KEY_INSERTED = "inserted"
+        const val KEY_ERROR    = "error"
     }
 }

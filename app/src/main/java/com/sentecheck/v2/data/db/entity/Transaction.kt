@@ -68,6 +68,12 @@ data class Transaction(
     @ColumnInfo(name = "note")
     val note: String? = null,
 
+    @ColumnInfo(name = "fee_and_tax")
+    val feeAndTax: Long? = null,
+
+    @ColumnInfo(name = "balance")
+    val balance: Long? = null,
+
     @ColumnInfo(name = "content_hash")
     val contentHash: String,
 

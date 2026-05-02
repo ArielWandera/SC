@@ -26,6 +26,15 @@ interface MerchantDao {
     @Query("SELECT * FROM merchants ORDER BY display_name ASC")
     fun getAll(): Flow<List<Merchant>>
 
+    @Query("SELECT * FROM merchants ORDER BY display_name ASC")
+    suspend fun getAllList(): List<Merchant>
+
+    @Query("""
+        DELETE FROM merchants WHERE id = :merchantId
+        AND NOT EXISTS (SELECT 1 FROM transactions WHERE merchant_id = :merchantId AND is_deleted = 0)
+    """)
+    suspend fun deleteIfNoTransactions(merchantId: Long)
+
     @Query("DELETE FROM merchants")
     suspend fun deleteAll()
 }

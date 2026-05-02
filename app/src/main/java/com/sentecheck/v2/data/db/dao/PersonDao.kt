@@ -26,6 +26,9 @@ interface PersonDao {
     @Query("SELECT * FROM people ORDER BY name ASC")
     fun getAll(): Flow<List<Person>>
 
+    @Query("SELECT * FROM people ORDER BY name ASC")
+    suspend fun getAllList(): List<Person>
+
     @Query("SELECT COUNT(*) FROM people")
     suspend fun count(): Int
 

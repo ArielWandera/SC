@@ -10,9 +10,18 @@ data class TransactionUiModel(
     val counterparty: String,    // merchant name, person name, or type label
     val dateLabel: String,       // "Today, 11:32 PM"
     val typeLabel: String,
+    val rawType: String,         // e.g. "UNKNOWN", "MERCHANT_PAYMENT"
     val simSlot: Int,
+    val simLabel: String? = null,
     val isInternalTransfer: Boolean,
-    val category: String?
+    val category: String?,
+    val merchantCategory: String? = null, // raw category (includes "OTHER", unlike category)
+    val merchantId: Long? = null,
+    val personId: Long? = null,
+    val rawBody: String? = null,
+    val feeAndTax: Long? = null,
+    val note: String? = null,
+    val contextNote: String? = null
 )
 
 @Immutable

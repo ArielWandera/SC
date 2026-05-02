@@ -36,14 +36,16 @@ object CsvExporter {
                     "is_internal_transfer,month_key,note"
                 )
 
-                // Fetch all non-deleted transactions ordered by timestamp
-                val transactions = database.transactionDao().getAllForExport()
-                val merchantDao  = database.merchantDao()
-                val personDao    = database.personDao()
+                // Pre-fetch lookup tables to avoid N+1 queries
+                val transactions  = database.transactionDao().getAllForExport()
+                val merchantNames = database.merchantDao().getAllList()
+                    .associate { it.id to it.displayName }
+                val personNames   = database.personDao().getAllList()
+                    .associate { it.id to it.name }
 
                 transactions.forEach { txn ->
-                    val merchantName = txn.merchantId?.let { merchantDao.getById(it)?.displayName } ?: ""
-                    val personName   = txn.personId?.let { personDao.getById(it)?.name } ?: ""
+                    val merchantName = txn.merchantId?.let { merchantNames[it] } ?: ""
+                    val personName   = txn.personId?.let { personNames[it] } ?: ""
                     val dateLabel    = Formatters.formatDate(txn.timestamp)
 
                     writer.appendLine(

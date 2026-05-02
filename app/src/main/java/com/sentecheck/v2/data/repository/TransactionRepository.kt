@@ -6,6 +6,8 @@ import androidx.paging.PagingData
 import com.sentecheck.v2.data.db.dao.MerchantTotal
 import com.sentecheck.v2.data.db.dao.MonthlyMerchantTotal
 import com.sentecheck.v2.data.db.dao.TransactionDao
+import com.sentecheck.v2.data.db.dao.TransactionWithName
+import com.sentecheck.v2.data.db.dao.WithdrawalRow
 import com.sentecheck.v2.data.db.dao.MerchantDao
 import com.sentecheck.v2.data.db.entity.Merchant
 import com.sentecheck.v2.data.db.entity.Transaction
@@ -23,19 +25,19 @@ class TransactionRepository(
 
     // --- Paged lists ---
 
-    fun getTransactionsPaged(): Flow<PagingData<Transaction>> =
+    fun getTransactionsPaged(): Flow<PagingData<TransactionWithName>> =
         Pager(PAGE_CONFIG) { transactionDao.getTransactionsPaged() }.flow
 
-    fun getByMonthPaged(monthKey: String): Flow<PagingData<Transaction>> =
+    fun getByMonthPaged(monthKey: String): Flow<PagingData<TransactionWithName>> =
         Pager(PAGE_CONFIG) { transactionDao.getByMonthPaged(monthKey) }.flow
 
-    fun getByMerchantPaged(merchantId: Long): Flow<PagingData<Transaction>> =
+    fun getByMerchantPaged(merchantId: Long): Flow<PagingData<TransactionWithName>> =
         Pager(PAGE_CONFIG) { transactionDao.getByMerchantPaged(merchantId) }.flow
 
-    fun getByPersonPaged(personId: Long): Flow<PagingData<Transaction>> =
+    fun getByPersonPaged(personId: Long): Flow<PagingData<TransactionWithName>> =
         Pager(PAGE_CONFIG) { transactionDao.getByPersonPaged(personId) }.flow
 
-    fun search(query: String): Flow<PagingData<Transaction>> =
+    fun search(query: String): Flow<PagingData<TransactionWithName>> =
         Pager(PAGE_CONFIG) { transactionDao.search(query) }.flow
 
     // --- Aggregates ---
@@ -77,7 +79,80 @@ class TransactionRepository(
 
     fun getUnknownCount(): Flow<Int> = transactionDao.getUnknownCount()
 
+    // --- Person linking ---
+
+    suspend fun retroLinkTransactions(personId: Long, phone: String) =
+        transactionDao.linkPersonByPhone(personId, phone)
+
+    // --- Insights ---
+
+    suspend fun withdrawalsForMonth(monthKey: String): List<WithdrawalRow> =
+        transactionDao.withdrawalsForMonth(monthKey)
+
+    suspend fun sumByTypeForMonth(monthKey: String, type: String): Long =
+        transactionDao.sumByTypeForMonth(monthKey, type) ?: 0L
+
+    suspend fun sumWithdrawalsForMonth(monthKey: String): Long =
+        transactionDao.sumWithdrawalsForMonth(monthKey) ?: 0L
+
+    suspend fun sumAirtimeForMonth(monthKey: String): Long =
+        transactionDao.sumAirtimeForMonth(monthKey) ?: 0L
+
+    suspend fun sumDataBundlesForMonth(monthKey: String): Long =
+        transactionDao.sumDataBundlesForMonth(monthKey) ?: 0L
+
+    suspend fun sumVoiceBundlesForMonth(monthKey: String): Long =
+        transactionDao.sumVoiceBundlesForMonth(monthKey) ?: 0L
+
+    // --- Direction-filtered paged list ---
+
+    fun getByMonthAndDirectionPaged(monthKey: String, direction: String): Flow<PagingData<TransactionWithName>> =
+        Pager(PAGE_CONFIG) { transactionDao.getByMonthAndTypesPaged(monthKey, directionTypes(direction)) }.flow
+
+    // --- Classify / undo ---
+
+    suspend fun classifyTransaction(
+        txnId: Long,
+        displayName: String,
+        category: String,
+        newType: String,
+        existingMerchantId: Long?
+    ): ClassifyResult {
+        return if (existingMerchantId != null) {
+            val prev = merchantDao.getById(existingMerchantId) ?: return ClassifyResult(null, null)
+            merchantDao.update(prev.copy(displayName = displayName, category = category, confirmed = true))
+            ClassifyResult(newMerchantId = null, prevMerchantSnapshot = prev)
+        } else {
+            val newId = merchantDao.insert(
+                Merchant(rawSender = displayName, displayName = displayName, category = category, confirmed = true)
+            )
+            transactionDao.updateTypeAndMerchant(txnId, newType, newId)
+            ClassifyResult(newMerchantId = newId, prevMerchantSnapshot = null)
+        }
+    }
+
+    suspend fun undoClassify(
+        txnId: Long,
+        prevType: String,
+        prevMerchantId: Long?,
+        newMerchantId: Long?,
+        prevMerchantSnapshot: Merchant?
+    ) {
+        val txn = transactionDao.getById(txnId) ?: return
+        transactionDao.update(txn.copy(type = prevType, merchantId = prevMerchantId))
+        if (newMerchantId != null) merchantDao.deleteIfNoTransactions(newMerchantId)
+        if (prevMerchantSnapshot != null) merchantDao.update(prevMerchantSnapshot)
+    }
+
     // --- Soft delete ---
 
     suspend fun softDelete(id: Long) = transactionDao.softDelete(id)
+}
+
+data class ClassifyResult(val newMerchantId: Long?, val prevMerchantSnapshot: Merchant?)
+
+private fun directionTypes(direction: String): List<String> = when (direction) {
+    "IN"  -> listOf("RECEIVED", "LOAN_RECEIVED")
+    "OUT" -> listOf("SENT", "MERCHANT_PAYMENT", "AIRTIME", "DATA_BUNDLE", "VOICE_BUNDLE", "WITHDRAWAL", "LOAN_REPAYMENT", "FEE")
+    else  -> emptyList()
 }

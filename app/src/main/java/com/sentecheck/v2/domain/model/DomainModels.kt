@@ -12,7 +12,8 @@ data class RankedSpender(
     val merchantId: Long,
     val name: String,
     val amount: Long,
-    val category: String
+    val category: String,
+    val aggregateType: String? = null  // non-null for synthetic aggregate rows (WITHDRAWAL, AIRTIME, etc.)
 )
 
 data class LocalUser(

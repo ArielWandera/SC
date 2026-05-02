@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sentecheck.v2.data.db.dao.PersonDao
 import com.sentecheck.v2.data.db.entity.Person
+import com.sentecheck.v2.data.parser.SmsParser
 import com.sentecheck.v2.data.repository.TransactionRepository
 import com.sentecheck.v2.domain.flags.FeatureFlags
 import com.sentecheck.v2.ui.common.Formatters
@@ -59,7 +60,7 @@ class PeopleViewModel(
 
     fun addPerson(name: String, phone: String?, groupName: String) {
         viewModelScope.launch {
-            val normalised = phone?.let { normalizeUgandaPhone(it) }
+            val normalised = phone?.let { SmsParser.normalizeUgandaPhone(it) }
             val person = Person(
                 name = name.trim(),
                 phoneNumber = normalised,
@@ -67,7 +68,7 @@ class PeopleViewModel(
             )
             val id = personDao.insert(person)
             if (normalised != null) {
-                repository.getByPersonPaged(id) // trigger auto-link (handled in repo)
+                repository.retroLinkTransactions(id, normalised)
             }
             _showAddDialog.value = false
         }
@@ -90,15 +91,5 @@ class PeopleViewModel(
         super.onCleared()
         _showPaywall.value = false
         _showAddDialog.value = false
-    }
-}
-
-fun normalizeUgandaPhone(raw: String): String {
-    val digits = raw.filter { it.isDigit() }
-    return when {
-        digits.startsWith("256") && digits.length == 12 -> "+$digits"
-        digits.startsWith("0")   && digits.length == 10 -> "+256${digits.drop(1)}"
-        digits.length == 9                               -> "+256$digits"
-        else -> raw
     }
 }

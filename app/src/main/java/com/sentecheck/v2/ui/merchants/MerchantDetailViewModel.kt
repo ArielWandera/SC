@@ -6,6 +6,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.map
 import com.sentecheck.v2.data.db.dao.MonthlyMerchantTotal
+import com.sentecheck.v2.data.db.dao.TransactionWithName
 import com.sentecheck.v2.data.db.entity.Merchant
 import com.sentecheck.v2.data.repository.TransactionRepository
 import com.sentecheck.v2.ui.common.Formatters
@@ -35,18 +36,22 @@ class MerchantDetailViewModel(
     val transactions: Flow<PagingData<TransactionUiModel>> =
         repository.getByMerchantPaged(merchantId)
             .map { pagingData ->
-                pagingData.map { txn ->
+                pagingData.map { row: TransactionWithName ->
+                    val txn = row.transaction
                     TransactionUiModel(
                         id = txn.id,
                         amount = Formatters.formatAmount(txn.amount),
                         amountPositive = txn.type in listOf("RECEIVED", "LOAN_RECEIVED"),
-                        counterparty = _uiState.value.merchant?.displayName ?: "—",
+                        counterparty = row.merchantDisplayName ?: _uiState.value.merchant?.displayName ?: "—",
                         dateLabel = Formatters.formatDate(txn.timestamp),
                         typeLabel = txn.type.lowercase().replace('_', ' ')
                             .replaceFirstChar { it.uppercase() },
+                        rawType = txn.type,
                         simSlot = txn.simSlot,
                         isInternalTransfer = txn.isInternalTransfer,
-                        category = _uiState.value.merchant?.category
+                        category = _uiState.value.merchant?.category,
+                        feeAndTax = txn.feeAndTax,
+                        note = txn.note
                     )
                 }
             }
