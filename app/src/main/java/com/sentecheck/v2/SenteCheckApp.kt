@@ -8,7 +8,9 @@ import com.sentecheck.v2.data.db.migrations.MIGRATION_1_2
 import com.sentecheck.v2.data.db.migrations.MIGRATION_2_3
 import com.sentecheck.v2.data.prefs.SecurePrefs
 import com.sentecheck.v2.data.repository.SmsRepository
+import com.sentecheck.v2.notification.DigestNotifier
 import com.sentecheck.v2.notification.TransactionNotifier
+import com.sentecheck.v2.worker.DigestWorker
 import com.sentecheck.v2.security.DatabaseKeyManager
 import net.sqlcipher.database.SupportFactory
 import java.io.File
@@ -20,15 +22,25 @@ class SenteCheckApp : Application() {
 
     val smsRepository: SmsRepository by lazy {
         SmsRepository(
-            context  = this,
-            database = database,
-            deviceId = securePrefs.deviceId
+            context     = this,
+            database    = database,
+            deviceId    = securePrefs.deviceId,
+            securePrefs = securePrefs
         )
     }
 
-    // Lazy — SQLCipher key derivation runs on first access (off main thread via ViewModel)
     val database: AppDatabase by lazy {
+        val dbFile = getDatabasePath(AppDatabase.DATABASE_NAME)
+        // If the key was wiped (in-app reset/clearAll) but the DB file survived,
+        // the file is encrypted with an old key we no longer have. Delete it so
+        // Room creates a fresh encrypted DB with the new key.
+        val hadExistingKey = DatabaseKeyManager.hasDatabaseKey(this)
         val key = DatabaseKeyManager.getOrCreateDatabaseKey(this)
+        if (!hadExistingKey && dbFile.exists()) {
+            dbFile.delete()
+            File("${dbFile.path}-wal").delete()
+            File("${dbFile.path}-shm").delete()
+        }
         Room.databaseBuilder(this, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
             .openHelperFactory(SupportFactory(key))
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
@@ -40,6 +52,8 @@ class SenteCheckApp : Application() {
     override fun onCreate() {
         super.onCreate()
         TransactionNotifier.createChannels(this)
+        DigestNotifier.createEngagementChannel(this)
+        DigestWorker.schedule(this)
         Thread.setDefaultUncaughtExceptionHandler(LocalCrashHandler(this))
     }
 }

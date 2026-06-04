@@ -50,10 +50,11 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 val since = securePrefs.lastSyncTimestamp
                 val inserted = app.smsRepository.syncSince(since)
-                if (inserted > 0) {
-                    app.smsRepository.detectInternalTransfers()
-                }
                 securePrefs.lastSyncTimestamp = System.currentTimeMillis()
+
+                // Refresh balance and card info from latest SMS (before dedup/reparsing)
+                // This ensures dashboard shows the most recent balance, not an older SMS
+                app.smsRepository.refreshSideChannelData()
 
                 // Apply data retention policy
                 val retentionYears = securePrefs.dataRetentionYears
@@ -65,6 +66,17 @@ class MainActivity : AppCompatActivity() {
 
                 // Re-parse any transactions from an older parser version
                 app.smsRepository.reParseStaleTransactions()
+                // Patch zero-amount bundles every launch — catches bundles that previously
+                // had no "next" balance anchor but may now have one after new transactions arrived
+                app.smsRepository.patchZeroAmountBundles()
+                // Remove exact-body duplicates and Financial Transaction Id duplicates
+                app.smsRepository.retroactiveDedup()
+                // Soft-delete reversed transactions from FAILED TRANSACTION SMS
+                app.smsRepository.retroactiveHandleFailedTransactions()
+                // Flag cross-SIM transfers — run every launch so historical pairs are caught
+                app.smsRepository.detectInternalTransfers()
+                // Link all cash withdrawals to "Me" person (self-transactions)
+                app.smsRepository.retroactiveLinkWithdrawalsToSelf()
                 // Log and re-parse stored UNKNOWNs (catches parser bug fixes)
                 if (BuildConfig.DEBUG) app.smsRepository.reParseUnknowns()
             }

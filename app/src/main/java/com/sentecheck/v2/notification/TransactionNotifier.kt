@@ -59,7 +59,7 @@ object TransactionNotifier {
         val amountLabel = Formatters.formatAmount(parsed.amount)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_TRANSACTIONS)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("UGX $amountLabel recorded")
             .setContentText("$direction $counterparty")
             .setContentIntent(pendingIntent)
@@ -77,7 +77,7 @@ object TransactionNotifier {
 
     private fun updateSummary(context: Context) {
         val summary = NotificationCompat.Builder(context, CHANNEL_TRANSACTIONS)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("SenteCheck")
             .setContentText("New transactions recorded")
             .setGroup(GROUP_KEY)

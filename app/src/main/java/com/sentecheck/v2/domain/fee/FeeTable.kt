@@ -38,10 +38,13 @@ object FeeTable {
 
     const val TAX_RATE = 0.15  // EFRIS levy applied on top of withdrawal fee
 
-    fun withdrawalFee(amount: Long, network: SimNetwork = SimNetwork.MTN): Long {
-        val brackets = if (network == SimNetwork.AIRTEL) WITHDRAWAL_BRACKETS_AIRTEL else WITHDRAWAL_BRACKETS_MTN
-        return brackets.firstOrNull { amount <= it.max }?.fee ?: brackets.last().fee
+    private fun withdrawalBracket(amount: Long, network: SimNetwork): Bracket {
+        val list = if (network == SimNetwork.AIRTEL) WITHDRAWAL_BRACKETS_AIRTEL else WITHDRAWAL_BRACKETS_MTN
+        return list.firstOrNull { amount <= it.max } ?: list.last()
     }
+
+    fun withdrawalFee(amount: Long, network: SimNetwork = SimNetwork.MTN): Long =
+        withdrawalBracket(amount, network).fee
 
     fun withdrawalFeeWithTax(amount: Long, network: SimNetwork = SimNetwork.MTN): Long {
         val fee = withdrawalFee(amount, network)
@@ -51,9 +54,6 @@ object FeeTable {
     fun sendFee(amount: Long): Long =
         SEND_BRACKETS.firstOrNull { amount <= it.max }?.fee ?: SEND_BRACKETS.last().fee
 
-    /** Upper bound of the fee bracket that [amount] falls into. */
-    fun withdrawalBracketTop(amount: Long, network: SimNetwork = SimNetwork.MTN): Long {
-        val brackets = if (network == SimNetwork.AIRTEL) WITHDRAWAL_BRACKETS_AIRTEL else WITHDRAWAL_BRACKETS_MTN
-        return brackets.firstOrNull { amount <= it.max }?.max ?: brackets.last().max
-    }
+    fun withdrawalBracketTop(amount: Long, network: SimNetwork = SimNetwork.MTN): Long =
+        withdrawalBracket(amount, network).max
 }

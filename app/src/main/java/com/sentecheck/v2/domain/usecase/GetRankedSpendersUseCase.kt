@@ -16,6 +16,17 @@ class GetRankedSpendersUseCase(private val repo: TransactionRepository) {
             )
         }.toMutableList()
 
+        // People you sent money to
+        repo.topPeopleSentForMonth(monthKey).forEach { ps ->
+            spenders.add(RankedSpender(
+                merchantId = -(1000L + ps.personId),
+                name       = ps.personName,
+                amount     = ps.total,
+                category   = "OTHER",
+                personId   = ps.personId
+            ))
+        }
+
         listOf(
             Triple("WITHDRAWAL",   "Cash Withdrawals", repo.sumWithdrawalsForMonth(monthKey)),
             Triple("AIRTIME",      "Airtime",          repo.sumAirtimeForMonth(monthKey)),
@@ -31,6 +42,19 @@ class GetRankedSpendersUseCase(private val repo: TransactionRepository) {
                     aggregateType = type
                 ))
             }
+        }
+
+        val savingsDeposit    = repo.sumByTypeForMonth(monthKey, "SAVINGS_DEPOSIT")
+        val savingsWithdrawal = repo.sumByTypeForMonth(monthKey, "SAVINGS_WITHDRAWAL")
+        val savingsNet        = savingsDeposit - savingsWithdrawal  // positive = net sent to savings
+        if (savingsNet > 0) {
+            spenders.add(RankedSpender(
+                merchantId    = -10L,
+                name          = "MoKash Savings",
+                amount        = savingsNet,
+                category      = "OTHER",
+                aggregateType = "SAVINGS_DEPOSIT"
+            ))
         }
 
         return spenders.sortedByDescending { it.amount }
