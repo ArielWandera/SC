@@ -19,9 +19,11 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -36,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.sentecheck.v2.ui.dashboard.CategoryPill
+import com.sentecheck.v2.ui.common.CategoryPill
 import com.sentecheck.v2.ui.transactions.TransactionRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,8 +47,12 @@ fun MerchantDetailScreen(
     navController: NavController,
     vm: MerchantDetailViewModel
 ) {
-    val state by vm.uiState.collectAsStateWithLifecycle()
+    val state        by vm.uiState.collectAsStateWithLifecycle()
     val transactions = vm.transactions.collectAsLazyPagingItems()
+    val direction    by vm.direction.collectAsStateWithLifecycle()
+    val simSlot      by vm.simSlot.collectAsStateWithLifecycle()
+    val amountQuery  by vm.amountQuery.collectAsStateWithLifecycle()
+    val simLabels    by vm.simLabels.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         TopAppBar(
@@ -145,6 +151,34 @@ fun MerchantDetailScreen(
                 )
             }
 
+            item {
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(null to "All", "IN" to "In", "OUT" to "Out").forEach { (value, label) ->
+                            FilterChip(
+                                selected = direction == value,
+                                onClick  = { vm.direction.value = if (direction == value && value != null) null else value },
+                                label    = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                            )
+                        }
+                        simLabels.entries.sortedBy { it.key }.forEach { (slot, label) ->
+                            FilterChip(
+                                selected = simSlot == slot,
+                                onClick  = { vm.simSlot.value = if (simSlot == slot) null else slot },
+                                label    = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value         = amountQuery,
+                        onValueChange = { vm.amountQuery.value = it },
+                        placeholder   = { Text("Search amount…") },
+                        singleLine    = true,
+                        modifier      = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    )
+                }
+            }
+
             if (transactions.loadState.refresh is LoadState.Loading) {
                 item {
                     Box(
@@ -157,7 +191,10 @@ fun MerchantDetailScreen(
                     }
                 }
             } else {
-                items(count = transactions.itemCount) { index ->
+                items(
+                    count = transactions.itemCount,
+                    key   = { index -> transactions.peek(index)?.id ?: index }
+                ) { index ->
                     transactions[index]?.let { TransactionRow(it) }
                 }
             }

@@ -1,33 +1,47 @@
 package com.sentecheck.v2.ui.people
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,8 +55,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.sentecheck.v2.navigation.Screen
 import com.sentecheck.v2.ui.common.PersonUiModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleScreen(
     navController: NavController,
@@ -50,37 +66,128 @@ fun PeopleScreen(
 ) {
     val state by vm.uiState.collectAsState()
 
+    var searchVisible by remember { mutableStateOf(false) }
+    var filterVisible by remember { mutableStateOf(false) }
+
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(onClick = { vm.onAddPersonClicked() }) {
                 Icon(Icons.Filled.Add, contentDescription = "Add person")
             }
-        }
+        },
+        contentWindowInsets = WindowInsets(0)
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Text(
-                text = "People",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-            )
+            // Header row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text       = "People",
+                    style      = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier   = Modifier.weight(1f)
+                )
+                IconButton(onClick = { searchVisible = !searchVisible }) {
+                    Icon(Icons.Filled.Search, contentDescription = "Search")
+                }
+                BadgedBox(badge = {
+                    if (state.activeFilterCount > 0) Badge { Text("${state.activeFilterCount}") }
+                }) {
+                    IconButton(onClick = { filterVisible = true }) {
+                        Icon(Icons.Filled.FilterList, contentDescription = "Filter")
+                    }
+                }
+            }
+
+            if (searchVisible) {
+                OutlinedTextField(
+                    value         = state.searchQuery,
+                    onValueChange = { vm.setSearchQuery(it) },
+                    modifier      = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    placeholder   = { Text("Search people…") },
+                    leadingIcon   = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon  = {
+                        if (state.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { vm.clearSearch() }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Clear")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape      = RoundedCornerShape(12.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+            }
 
             if (state.people.isEmpty()) {
                 EmptyPeople()
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 16.dp, vertical = 8.dp
-                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(state.people, key = { it.id }) { person ->
-                        PersonRow(person)
+                        PersonRow(
+                            person  = person,
+                            onClick = { navController.navigate(Screen.PersonDetail.route(person.id)) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filterVisible) {
+            ModalBottomSheet(
+                onDismissRequest = { filterVisible = false },
+                sheetState       = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Filter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (state.activeFilterCount > 0) {
+                            TextButton(onClick = { vm.clearFilters() }) { Text("Clear all") }
+                        }
+                    }
+                    Text(
+                        "Direction",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(null to "All", "IN" to "Received from", "OUT" to "Sent to").forEach { (dir, label) ->
+                            FilterChip(
+                                selected = state.direction == dir,
+                                onClick  = { vm.setDirection(dir) },
+                                label    = { Text(label) }
+                            )
+                        }
+                    }
+                    Button(
+                        onClick  = { filterVisible = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Done")
                     }
                 }
             }
@@ -100,12 +207,13 @@ fun PeopleScreen(
 }
 
 @Composable
-private fun PersonRow(person: PersonUiModel) {
+private fun PersonRow(person: PersonUiModel, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
