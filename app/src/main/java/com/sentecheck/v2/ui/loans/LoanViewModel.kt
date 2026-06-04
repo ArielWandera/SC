@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.sentecheck.v2.data.db.dao.LoanDao
 import com.sentecheck.v2.data.db.entity.Loan
 import com.sentecheck.v2.data.db.entity.LoanPayment
+import com.sentecheck.v2.data.util.EAT
 import com.sentecheck.v2.domain.loan.AmortisationRow
 import com.sentecheck.v2.domain.loan.LoanCalculator
 import com.sentecheck.v2.domain.loan.LoanSchedule
@@ -17,6 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 // ---- UI models ----
 
@@ -33,7 +37,10 @@ data class LoanUiModel(
     val totalPaid: String,
     val remainingBalance: String,
     val progressFraction: Float,   // 0f–1f
-    val schedule: LoanSchedule
+    val schedule: LoanSchedule,
+    val sourceLabel: String? = null,    // "MoKash" / "Wewole" / null (manual)
+    val dueDateLabel: String? = null,   // "Due DD Mon YYYY" or null
+    val isDueOverdue: Boolean = false   // true if due date is in the past
 )
 
 data class LoanListUiState(
@@ -127,28 +134,49 @@ class LoanViewModel(private val dao: LoanDao) : ViewModel() {
             else   -> LoanCalculator.reducing(loan.principal, loan.rate, loan.termMonths)
         }
 
-        // totalPaid is computed lazily — show "—" until payments are loaded
-        // The detail dialog/section handles live payment totals via its own flow
         val ratePercent = "%.1f%%".format(loan.rate * 100)
         val termLabel = if (loan.termMonths % 12 == 0)
             "${loan.termMonths / 12} yr${if (loan.termMonths >= 24) "s" else ""}"
         else
             "${loan.termMonths} mo"
 
+        val sourceLabel = when {
+            loan.label.contains("MoKash", ignoreCase = true) -> "MoKash"
+            loan.label.contains("Wewole", ignoreCase = true) -> "Wewole"
+            loan.label.contains("Advance", ignoreCase = true) -> "MoMo Advance"
+            loan.sourceTransactionId != null -> "Auto"
+            else -> null
+        }
+
+        val dueDateLabel: String?
+        val isOverdue: Boolean
+        if (loan.dueDate != null && loan.dueDate > 0L) {
+            val date = Instant.ofEpochMilli(loan.dueDate).atZone(EAT)
+            val formatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
+            dueDateLabel = "Due ${date.format(formatter)}"
+            isOverdue = loan.dueDate < System.currentTimeMillis()
+        } else {
+            dueDateLabel = null
+            isOverdue = false
+        }
+
         return LoanUiModel(
-            id = loan.id,
-            label = loan.label,
-            principal = Formatters.formatAmount(loan.principal),
-            rateType = loan.rateType.lowercase().replaceFirstChar { it.uppercase() },
-            rateLabel = ratePercent,
-            termLabel = termLabel,
-            monthlyPayment = Formatters.formatAmount(schedule.monthlyPayment),
-            totalRepayable = Formatters.formatAmount(schedule.totalRepayable),
-            totalInterest = Formatters.formatAmount(schedule.totalInterest),
-            totalPaid = "—",
+            id               = loan.id,
+            label            = loan.label,
+            principal        = Formatters.formatAmount(loan.principal),
+            rateType         = loan.rateType.lowercase().replaceFirstChar { it.uppercase() },
+            rateLabel        = ratePercent,
+            termLabel        = termLabel,
+            monthlyPayment   = Formatters.formatAmount(schedule.monthlyPayment),
+            totalRepayable   = Formatters.formatAmount(schedule.totalRepayable),
+            totalInterest    = Formatters.formatAmount(schedule.totalInterest),
+            totalPaid        = "—",
             remainingBalance = "—",
             progressFraction = 0f,
-            schedule = schedule
+            schedule         = schedule,
+            sourceLabel      = sourceLabel,
+            dueDateLabel     = dueDateLabel,
+            isDueOverdue     = isOverdue
         )
     }
 }
