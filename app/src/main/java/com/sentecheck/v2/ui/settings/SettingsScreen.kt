@@ -105,6 +105,23 @@ fun SettingsScreen(
 
         Divider(modifier = Modifier.padding(vertical = 12.dp))
 
+        // ---- Organisation ----
+        SectionHeader("Organisation")
+
+        OutlinedButton(
+            onClick = { navController.navigate(Screen.Categories.route) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Manage categories") }
+
+        Spacer(Modifier.height(4.dp))
+
+        OutlinedButton(
+            onClick = { navController.navigate(Screen.MerchantsManage.route) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Manage merchant categories") }
+
+        Divider(modifier = Modifier.padding(vertical = 12.dp))
+
         // ---- Data ----
         SectionHeader("Data")
 
