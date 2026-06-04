@@ -294,4 +294,170 @@ fee:0. Reason: TEST USER , 0700000002. New balance: UGX 47946."""
         val result = SmsParser.parse(sms, simSlot = 1)
         assertEquals(1, result.simSlot)
     }
+
+    // -----------------------------------------------------------------------
+    // Airtel — card load (Airtel MoMo → prepaid card top-up)
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `Airtel card load - amount direction type`() {
+        // Real format: "SUCCESS. TID #1234567890. Your card *6966 has been loaded with UGX 50,000."
+        val sms = "SUCCESS. TID #77777777777. Your card *6966 has been loaded with UGX 50,000."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(50000L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.MERCHANT_PAYMENT, result.type)
+    }
+
+    @Test
+    fun `Airtel card load - merchant name set`() {
+        val sms = "SUCCESS. TID #77777777777. Your card *6966 has been loaded with UGX 50,000."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertNotNull(result.merchantRaw)
+    }
+
+    // -----------------------------------------------------------------------
+    // Pre-approval SMS — must be discarded (UNKNOWN, amount 0)
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `MTN pre-approval SMS returns UNKNOWN with zero amount`() {
+        // These contain "My Approvals" + "allow payment" — pending approvals, not real transactions
+        val sms = "My Approvals. SOME MERCHANT wants to deduct UGX 5000. Please allow payment by dialling *170*5#."
+        val result = SmsParser.parse(sms, simSlot = 0)
+        assertEquals(TransactionType.UNKNOWN, result.type)
+        assertEquals(0L, result.amount)
+    }
+
+    // -----------------------------------------------------------------------
+    // Real SMS from device (June 2026)
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `Real MTN sent to person - June 4 2026`() {
+        val sms = "Y'ello. You have sent UGX 15,000 to 256700000001, TEST,USER. Fee:UGX 500.00. Transaction ID:99900000001. Your Mobile Money balance is now UGX 189,340.27.Thank you for using MTN Mobile Money."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(15000L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.SENT, result.type)
+        assertEquals(189340L, result.balance)
+    }
+
+    @Test
+    fun `Real MTN DStv merchant payment - June 4 2026`() {
+        val sms = "Y'ello. DStv GOtv  . has deducted UGX 89500 at a fee of UGX 3700 Transaction ID: 99900000002 from your mobile money account. Message: Multichoice DSTV GOTV Payment. New balance is:UGX 312450. Your Bonus was: 0. Be safe. Do NOT share your Mobile Money PIN."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(89500L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.MERCHANT_PAYMENT, result.type)
+        assertEquals(312450L, result.balance)
+    }
+
+    @Test
+    fun `Real MTN deposit from person - June 4 2026`() {
+        val sms = "You have deposited UGX 25000 from DEMO USER on 2026-06-04 16:19:22. New balance: UGX 403820. ID: 99900000003. Do NOT share your Mobile Money PIN."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(25000L, result.amount)
+        assertEquals(Direction.IN, result.direction)
+        assertEquals(TransactionType.RECEIVED, result.type)
+    }
+
+    @Test
+    fun `Real MTN withdrawal - June 2 2026`() {
+        val sms = "You have withdrawn UGX 30,000 on 2026-06-02 19:53:40. Fee: UGX 880, Tax: UGX 85. New balance: UGX 8,642.15."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(30000L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.WITHDRAWAL, result.type)
+        assertEquals(8642L, result.balance)
+    }
+
+    @Test
+    fun `Real MTN MoKash loan repayment - June 4 2026`() {
+        val sms = "Y'ello. You have repaid loan UGX 4500 from your Mobile Money account on 04/06/2026 at 4:36 PM.Your loan balance is UGX 0.Ref 99900000004"
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(4500L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.LOAN_REPAYMENT, result.type)
+    }
+
+    @Test
+    fun `Real Airtel sent to person - real format`() {
+        val sms = "SENT UGX 55,000 to TEST RECIPIENT on 256700000002. Fee UGX 500.0 Bal UGX 143,210. TID 99900000005."
+        val result = SmsParser.parse(sms, simSlot = 0)
+        assertEquals(55000L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.SENT, result.type)
+        assertEquals(143210L, result.balance)
+        assertEquals("+256700000002", result.personPhone)
+    }
+
+    @Test
+    fun `Real Airtel received from person - June 3 2026`() {
+        val sms = "RECEIVED UGX 20,000 from 256700000002,TEST RECIPIENT,dhhshs. Balance UGX 87,430. TID:99900000006."
+        val result = SmsParser.parse(sms, simSlot = 0)
+        assertEquals(20000L, result.amount)
+        assertEquals(Direction.IN, result.direction)
+        assertEquals(TransactionType.RECEIVED, result.type)
+        assertEquals(87430L, result.balance)
+    }
+
+    @Test
+    fun `Real Airtel withdrawal with agent - June 3 2026`() {
+        val sms = "WITHDRAWN. TID 99900000007. UGX35,000 with Agent ID: 000000.Fee UGX 880.Tax UGX 105.Bal UGX 12,890. 03-June-2026 19:56."
+        val result = SmsParser.parse(sms, simSlot = 0)
+        assertEquals(35000L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.WITHDRAWAL, result.type)
+        assertEquals(12890L, result.balance)
+    }
+
+    @Test
+    fun `Real Airtel card top-up - June 4 2026`() {
+        val sms = "SUCCESS. TID #000001. Your card *0000 has been loaded with UGX 25,000.00 on 04-06-2026 16:25. New card bal: 48,230.00."
+        val result = SmsParser.parse(sms, simSlot = 0)
+        assertEquals(25000L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.MERCHANT_PAYMENT, result.type)
+    }
+
+    @Test
+    fun `Real Airtel payment to merchant - June 4 2026`() {
+        val sms = "PAID UGX 8,000 to AM Global Pay Charge UGX 0, TID 99900000008. Bal UGX 5,120 Date: 04-June-2026 17:25."
+        val result = SmsParser.parse(sms, simSlot = 0)
+        assertEquals(8000L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.MERCHANT_PAYMENT, result.type)
+        assertEquals(5120L, result.balance)
+    }
+
+    @Test
+    fun `Real MTN Kirabo voice bundle - June 3 2026`() {
+        val sms = "Y'ello, you have loaded a Kirabo Voice Bundle of 40 minutes for 256700000001 expiring at 00:21 on 04-06-2026."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(TransactionType.VOICE_BUNDLE, result.type)
+    }
+
+    @Test
+    fun `Real MTN data bundle - June 2 2026`() {
+        val sms = "Data bundle loaded for 0700000001: 2GB expiring: in 3 days 10:49 on 05-06-2026. Buy a data bundle to qualify for a Boosta of 3GB at 3k valid for 3hrs. Dial *100*22#."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(TransactionType.DATA_BUNDLE, result.type)
+    }
+
+    @Test
+    fun `Real MTN MoMo Advance usage - June 3 2026`() {
+        val sms = "You have used UGX 18000 with access fee UGX 619 on 2026-06-03 19:54:29 from MOMOADVANCE. Your available MOMOADVANCE balance is UGX 3420. Transaction Id: 99900000009."
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(Direction.OUT, result.direction)
+    }
+
+    @Test
+    fun `MTN MoKash loan repayment - amount and type`() {
+        val sms = "Y'ello. You have repaid loan UGX 4500 from your Mobile Money account on 04/06/2026 at 4:36 PM.Your loan balance is UGX 0.Ref 99900000004"
+        val result = SmsParser.parse(sms, simSlot = 1)
+        assertEquals(4500L, result.amount)
+        assertEquals(Direction.OUT, result.direction)
+        assertEquals(TransactionType.LOAN_REPAYMENT, result.type)
+    }
 }
