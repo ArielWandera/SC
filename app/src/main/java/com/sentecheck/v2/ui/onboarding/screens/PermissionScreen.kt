@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -48,13 +49,22 @@ fun PermissionScreen(
         Manifest.permission.RECEIVE_SMS
     )
 
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        navController.navigate(Screen.SimSetup.route)
+    }
+
     val smsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         val granted = results.values.all { it }
         if (granted) {
-            // Also request notification permission on API 33+
-            navController.navigate(Screen.SimSetup.route)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                navController.navigate(Screen.SimSetup.route)
+            }
         } else {
             permissionDenied = true
         }
@@ -104,7 +114,7 @@ fun PermissionScreen(
         }
 
         Column(
-            modifier            = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            modifier            = Modifier.navigationBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (!permissionDenied) {
