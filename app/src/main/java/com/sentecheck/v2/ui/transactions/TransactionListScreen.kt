@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,15 +18,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -51,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,17 +71,13 @@ import androidx.navigation.NavController
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.sentecheck.v2.data.db.entity.Category
+import com.sentecheck.v2.data.repository.SortOrder
 import com.sentecheck.v2.navigation.Screen
+import com.sentecheck.v2.ui.common.CategoryPill
 import com.sentecheck.v2.ui.common.Formatters
 import com.sentecheck.v2.ui.common.TransactionUiModel
-import com.sentecheck.v2.ui.theme.CategoryBetting
-import com.sentecheck.v2.ui.theme.CategoryBusiness
-import com.sentecheck.v2.ui.theme.CategoryEntertainment
-import com.sentecheck.v2.ui.theme.CategoryFood
-import com.sentecheck.v2.ui.theme.CategoryOther
-import com.sentecheck.v2.ui.theme.CategoryShopping
-import com.sentecheck.v2.ui.theme.CategoryTransport
-import com.sentecheck.v2.ui.theme.CategoryUtilities
+import com.sentecheck.v2.ui.theme.GoldAccent
 import com.sentecheck.v2.ui.theme.NegativeRed
 import com.sentecheck.v2.ui.theme.PositiveGreen
 
@@ -105,18 +111,23 @@ fun TransactionListScreen(
     navController: NavController,
     vm: TransactionListViewModel
 ) {
-    val state          by vm.uiState.collectAsStateWithLifecycle()
-    val unknownCount   by vm.unknownCount.collectAsStateWithLifecycle(initialValue = 0)
-    val classifyState  by vm.classifyState.collectAsStateWithLifecycle()
-    val transactions   = vm.transactions.collectAsLazyPagingItems()
+    val state                by vm.uiState.collectAsStateWithLifecycle()
+    val simLabels            by vm.simLabels.collectAsStateWithLifecycle()
+    val unknownCount         by vm.unknownCount.collectAsStateWithLifecycle(initialValue = 0)
+    val classifyState        by vm.classifyState.collectAsStateWithLifecycle()
+    val txnCategories        by vm.txnCategories.collectAsStateWithLifecycle()
+    val allCategories        by vm.allCategories.collectAsStateWithLifecycle()
+    val showTxnCategoryPicker by vm.showTxnCategoryPicker.collectAsStateWithLifecycle()
+    val transactions         = vm.transactions.collectAsLazyPagingItems()
 
     var searchVisible  by remember { mutableStateOf(false) }
+    var filterVisible  by remember { mutableStateOf(false) }
     var selectedTxn    by remember { mutableStateOf<TransactionUiModel?>(null) }
     val snackbarHost   = remember { SnackbarHostState() }
     val detailSheet    = rememberModalBottomSheetState()
     val classifySheet  = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val filterSheet    = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Undo snackbar
     LaunchedEffect(Unit) {
         vm.undoEvents.collect { undo ->
             val result = snackbarHost.showSnackbar(
@@ -128,32 +139,53 @@ fun TransactionListScreen(
         }
     }
 
-    // Detail sheet
     if (selectedTxn != null) {
-        ModalBottomSheet(onDismissRequest = { selectedTxn = null }, sheetState = detailSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedTxn = null; vm.setSelectedTransaction(null) },
+            sheetState       = detailSheet
+        ) {
             TransactionDetailSheet(
-                txn          = selectedTxn!!,
-                onDismiss    = { selectedTxn = null },
-                onClassify   = { txn ->
-                    selectedTxn = null
-                    vm.openClassifySheet(txn)
-                },
-                onViewMerchant = { merchantId ->
-                    selectedTxn = null
-                    navController.navigate(Screen.MerchantDetail.route(merchantId))
-                },
-                onViewPerson = { /* TODO: person detail screen */ }
+                txn                  = selectedTxn!!,
+                txnCategories        = txnCategories,
+                allCategories        = allCategories,
+                showCategoryPicker   = showTxnCategoryPicker,
+                onClassify           = { txn -> selectedTxn = null; vm.setSelectedTransaction(null); vm.openClassifySheet(txn) },
+                onViewMerchant       = { mid -> selectedTxn = null; vm.setSelectedTransaction(null); navController.navigate(Screen.MerchantDetail.route(mid)) },
+                onViewPerson         = { pid -> selectedTxn = null; vm.setSelectedTransaction(null); navController.navigate(Screen.PersonDetail.route(pid)) },
+                onAddCategory        = { vm.addCategoryToTransaction(it) },
+                onRemoveCategory     = { vm.removeCategoryFromTransaction(it) },
+                onOpenCategoryPicker = { vm.openTxnCategoryPicker() },
+                onCloseCategoryPicker= { vm.closeTxnCategoryPicker() }
             )
         }
     }
 
-    // Classify sheet
     if (classifyState != null) {
         ModalBottomSheet(onDismissRequest = { vm.dismissClassifySheet() }, sheetState = classifySheet) {
             ClassifySheet(
                 data      = classifyState!!,
-                onSave    = { displayName, category, type -> vm.saveClassify(displayName, category, type) },
+                onSave    = { dn, cat, type -> vm.saveClassify(dn, cat, type) },
                 onDismiss = { vm.dismissClassifySheet() }
+            )
+        }
+    }
+
+    if (filterVisible) {
+        ModalBottomSheet(
+            onDismissRequest = { filterVisible = false },
+            sheetState       = filterSheet
+        ) {
+            TransactionFilterSheet(
+                state                    = state,
+                simLabels                = simLabels,
+                onSetDirection           = { vm.setDirection(it) },
+                onSetType                = { vm.setType(it) },
+                onToggleCategory         = { vm.toggleCategory(it) },
+                onSetSort                = { vm.setSortOrder(it) },
+                onSetInternalTransfers   = { vm.setInternalTransfersOnly(it) },
+                onSetSimSlot             = { vm.setSimSlot(it) },
+                onClear                  = { vm.clearFilters() },
+                onDone                   = { filterVisible = false }
             )
         }
     }
@@ -178,17 +210,18 @@ fun TransactionListScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = when (state.direction) {
-                            "IN"  -> "Money In"
-                            "OUT" -> "Money Out"
-                            else  -> "Transactions"
+                        text = when {
+                            state.type != null      -> fallbackLabel(state.type!!)
+                            state.direction == "IN"  -> "Money In"
+                            state.direction == "OUT" -> "Money Out"
+                            else                     -> "Transactions"
                         },
                         style      = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                     if (state.selectedMonthKey != null) {
                         Text(
-                            text  = formatMonthKey(state.selectedMonthKey!!),
+                            text  = Formatters.monthLabel(state.selectedMonthKey!!),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -200,6 +233,14 @@ fun TransactionListScreen(
                 }) {
                     IconButton(onClick = { searchVisible = !searchVisible }) {
                         Icon(Icons.Filled.Search, contentDescription = "Search")
+                    }
+                }
+
+                BadgedBox(badge = {
+                    if (state.activeFilterCount > 0) Badge { Text("${state.activeFilterCount}") }
+                }) {
+                    IconButton(onClick = { filterVisible = true }) {
+                        Icon(Icons.Filled.FilterList, contentDescription = "Filter")
                     }
                 }
             }
@@ -231,8 +272,8 @@ fun TransactionListScreen(
             }
 
             TransactionPagingList(
-                transactions        = transactions,
-                onTransactionClick  = { selectedTxn = it }
+                transactions       = transactions,
+                onTransactionClick = { txn -> selectedTxn = txn; vm.setSelectedTransaction(txn.id) }
             )
         }
 
@@ -241,7 +282,7 @@ fun TransactionListScreen(
             modifier  = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 80.dp)   // clear the bottom nav bar
+                .padding(bottom = 80.dp)
         )
     }
 }
@@ -264,6 +305,152 @@ private fun UnknownBanner(count: Int) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TransactionFilterSheet(
+    state: TransactionListUiState,
+    simLabels: Map<Int, String>,
+    onSetDirection: (String?) -> Unit,
+    onSetType: (String?) -> Unit,
+    onToggleCategory: (String) -> Unit,
+    onSetSort: (SortOrder) -> Unit,
+    onSetInternalTransfers: (Boolean) -> Unit,
+    onSetSimSlot: (Int?) -> Unit,
+    onClear: () -> Unit,
+    onDone: () -> Unit
+) {
+    val TYPE_OPTIONS = listOf(
+        null                  to "All",
+        "SENT"                to "Sent",
+        "RECEIVED"            to "Received",
+        "MERCHANT_PAYMENT"    to "Merchant",
+        "WITHDRAWAL"          to "Withdrawal",
+        "AIRTIME"             to "Airtime",
+        "DATA_BUNDLE"         to "Data",
+        "VOICE_BUNDLE"        to "Voice",
+        "LOAN_RECEIVED"       to "Loan",
+        "SAVINGS_DEPOSIT"     to "Savings ↓",
+        "SAVINGS_WITHDRAWAL"  to "Savings ↑"
+    )
+    val CATEGORY_OPTIONS = listOf(
+        "BETTING", "FOOD", "TRANSPORT", "UTILITIES",
+        "SHOPPING", "ENTERTAINMENT", "BUSINESS", "OTHER"
+    )
+    val SORT_OPTIONS = listOf(
+        SortOrder.NEWEST      to "Newest",
+        SortOrder.OLDEST      to "Oldest",
+        SortOrder.AMOUNT_DESC to "Amount ↓",
+        SortOrder.AMOUNT_ASC  to "Amount ↑"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Filter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (state.activeFilterCount > 0) {
+                TextButton(onClick = onClear) { Text("Clear all") }
+            }
+        }
+
+        FilterSection("Direction") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(null to "All", "IN" to "In", "OUT" to "Out").forEach { (dir, label) ->
+                    FilterChip(
+                        selected = state.direction == dir && state.type == null && !state.internalTransfersOnly,
+                        onClick  = { onSetDirection(dir); onSetInternalTransfers(false) },
+                        label    = { Text(label) }
+                    )
+                }
+                FilterChip(
+                    selected = state.internalTransfersOnly,
+                    onClick  = { onSetInternalTransfers(!state.internalTransfersOnly) },
+                    label    = { Text("SIM Transfer") }
+                )
+            }
+        }
+
+        if (simLabels.size > 1) {
+            FilterSection("SIM") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = state.simSlot == null,
+                        onClick  = { onSetSimSlot(null) },
+                        label    = { Text("All") }
+                    )
+                    simLabels.entries.sortedBy { it.key }.forEach { (slot, label) ->
+                        FilterChip(
+                            selected = state.simSlot == slot,
+                            onClick  = { onSetSimSlot(if (state.simSlot == slot) null else slot) },
+                            label    = { Text(label) }
+                        )
+                    }
+                }
+            }
+        }
+
+        FilterSection("Type") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TYPE_OPTIONS.forEach { (type, label) ->
+                    FilterChip(
+                        selected = state.type == type,
+                        onClick  = { onSetType(type) },
+                        label    = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        FilterSection("Category") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CATEGORY_OPTIONS.forEach { cat ->
+                    FilterChip(
+                        selected = cat in state.categories,
+                        onClick  = { onToggleCategory(cat) },
+                        label    = { Text(cat.lowercase().replaceFirstChar { it.uppercase() }) }
+                    )
+                }
+            }
+        }
+
+        FilterSection("Sort") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SORT_OPTIONS.forEach { (sort, label) ->
+                    FilterChip(
+                        selected = state.sortOrder == sort,
+                        onClick  = { onSetSort(sort) },
+                        label    = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+            Text("Done")
+        }
+    }
+}
+
+@Composable
+private fun FilterSection(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text  = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        content()
+    }
+}
+
 @Composable
 private fun TransactionPagingList(
     transactions: LazyPagingItems<TransactionUiModel>,
@@ -278,7 +465,10 @@ private fun TransactionPagingList(
                 contentPadding      = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(count = transactions.itemCount) { index ->
+                items(
+                    count = transactions.itemCount,
+                    key   = { index -> transactions.peek(index)?.id ?: index }
+                ) { index ->
                     transactions[index]?.let { txn ->
                         TransactionRow(txn, onClick = { onTransactionClick(txn) })
                     }
@@ -312,12 +502,44 @@ fun TransactionRow(txn: TransactionUiModel, onClick: () -> Unit = {}) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text       = if (txn.amountPositive) txn.amount else "− ${txn.amount}",
+                text       = when {
+                    txn.isPendingAmount    -> "Pending"
+                    txn.isInternalTransfer -> txn.amount
+                    txn.amountPositive     -> txn.amount
+                    else                   -> "− ${txn.amount}"
+                },
                 style      = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                color      = if (txn.amountPositive) MaterialTheme.colorScheme.primary
-                             else MaterialTheme.colorScheme.error
+                color      = when {
+                    txn.isPendingAmount    -> MaterialTheme.colorScheme.onSurfaceVariant
+                    txn.isInternalTransfer -> GoldAccent
+                    txn.amountPositive     -> PositiveGreen
+                    else                   -> MaterialTheme.colorScheme.error
+                }
             )
+            if (txn.isInternalTransfer && txn.toSimLabel != null) {
+                val fromColor = if (txn.simLabel?.contains("MTN", ignoreCase = true) == true) Color(0xFFFFB300) else Color(0xFFE53935)
+                val toColor   = if (txn.toSimLabel.contains("MTN", ignoreCase = true)) Color(0xFFFFB300) else Color(0xFFE53935)
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(fromColor))
+                Text("→", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 2.dp))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(toColor))
+            } else {
+                val networkDotColor = when {
+                    txn.simLabel?.contains("MTN", ignoreCase = true) == true    -> Color(0xFFFFB300)
+                    txn.simLabel?.contains("Airtel", ignoreCase = true) == true -> Color(0xFFE53935)
+                    else -> null
+                }
+                if (networkDotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(networkDotColor)
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(2.dp))
         Row(
@@ -380,32 +602,6 @@ private fun UnknownBadge() {
     }
 }
 
-@Composable
-private fun CategoryPill(category: String) {
-    val color = when (category) {
-        "BETTING"       -> CategoryBetting
-        "FOOD"          -> CategoryFood
-        "TRANSPORT"     -> CategoryTransport
-        "UTILITIES"     -> CategoryUtilities
-        "SHOPPING"      -> CategoryShopping
-        "ENTERTAINMENT" -> CategoryEntertainment
-        "BUSINESS"      -> CategoryBusiness
-        else            -> CategoryOther
-    }
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(color.copy(alpha = 0.15f))
-            .padding(horizontal = 5.dp, vertical = 1.dp)
-    ) {
-        Text(
-            text     = category.lowercase().replaceFirstChar { it.uppercase() },
-            style    = MaterialTheme.typography.labelSmall,
-            color    = color,
-            maxLines = 1
-        )
-    }
-}
 
 @Composable
 private fun EmptyTransactions() {
@@ -428,14 +624,55 @@ private fun EmptyTransactions() {
 
 // ── Detail sheet ──────────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TransactionDetailSheet(
     txn: TransactionUiModel,
-    onDismiss: () -> Unit,
+    txnCategories: List<Category>,
+    allCategories: List<Category>,
+    showCategoryPicker: Boolean,
     onClassify: (TransactionUiModel) -> Unit,
     onViewMerchant: (Long) -> Unit,
-    onViewPerson: (Long) -> Unit
+    onViewPerson: (Long) -> Unit,
+    onAddCategory: (Long) -> Unit,
+    onRemoveCategory: (Long) -> Unit,
+    onOpenCategoryPicker: () -> Unit,
+    onCloseCategoryPicker: () -> Unit
 ) {
+    if (showCategoryPicker) {
+        val assigned = txnCategories.map { it.id }.toSet()
+        val available = allCategories.filter { it.id !in assigned }
+        AlertDialog(
+            onDismissRequest = onCloseCategoryPicker,
+            title            = { Text("Add category") },
+            text             = {
+                Column {
+                    if (available.isEmpty()) {
+                        Text("All categories already assigned.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        available.forEach { cat ->
+                            val color = parseTxnColor(cat.colorHex)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onAddCategory(cat.id); onCloseCategoryPicker() }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment     = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(color))
+                                Text(cat.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = onCloseCategoryPicker) { Text("Cancel") } }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -444,11 +681,21 @@ private fun TransactionDetailSheet(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            text       = if (txn.amountPositive) txn.amount else "− ${txn.amount}",
+            text       = when {
+                txn.isPendingAmount    -> "Pending"
+                txn.isInternalTransfer -> txn.amount
+                txn.amountPositive     -> txn.amount
+                else                   -> "− ${txn.amount}"
+            },
             fontFamily = FontFamily.Serif,
             fontWeight = FontWeight.Bold,
             fontSize   = 32.sp,
-            color      = if (txn.amountPositive) PositiveGreen else NegativeRed
+            color      = when {
+                txn.isPendingAmount    -> MaterialTheme.colorScheme.onSurfaceVariant
+                txn.isInternalTransfer -> GoldAccent
+                txn.amountPositive     -> PositiveGreen
+                else                   -> NegativeRed
+            }
         )
         Text(
             text  = txn.typeLabel,
@@ -462,12 +709,52 @@ private fun TransactionDetailSheet(
 
         DetailRow("From / To", txn.counterparty)
         DetailRow("Date", txn.dateLabel)
+        if (txn.isPendingAmount) DetailRow(
+            "Amount",
+            "MTN didn't include a price in this SMS. The cost will be resolved automatically once a later transaction arrives on this SIM."
+        )
         if (txn.feeAndTax != null) DetailRow("Fee + Tax", Formatters.formatAmount(txn.feeAndTax))
         if (txn.isInternalTransfer) DetailRow("Type", "Transfer between your SIMs")
         if (!txn.contextNote.isNullOrBlank()) DetailRow("Details", txn.contextNote)
         if (!txn.note.isNullOrBlank()) DetailRow("Note", txn.note)
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
+
+        // Category chips
+        Text(
+            text  = "Categories",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            txnCategories.forEach { cat ->
+                val color = parseTxnColor(cat.colorHex)
+                FilterChip(
+                    selected    = true,
+                    onClick     = { onRemoveCategory(cat.id) },
+                    label       = { Text(cat.name, style = MaterialTheme.typography.labelMedium) },
+                    leadingIcon = {
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+                    },
+                    trailingIcon = {
+                        Icon(Icons.Filled.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp))
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = color.copy(alpha = 0.18f),
+                        selectedLabelColor     = color
+                    )
+                )
+            }
+            FilterChip(
+                selected    = false,
+                onClick     = onOpenCategoryPicker,
+                label       = { Text("Add", style = MaterialTheme.typography.labelMedium) },
+                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = "Add", modifier = Modifier.size(14.dp)) }
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         // Navigation links
         if (txn.merchantId != null) {
@@ -494,6 +781,12 @@ private fun TransactionDetailSheet(
 
         Spacer(Modifier.height(8.dp))
     }
+}
+
+private fun parseTxnColor(hex: String): Color = try {
+    Color(android.graphics.Color.parseColor(hex))
+} catch (_: Exception) {
+    Color.Gray
 }
 
 @Composable
@@ -672,10 +965,3 @@ private fun TransactionListSkeleton() {
     }
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-private fun formatMonthKey(monthKey: String): String = try {
-    val (y, m) = monthKey.split("-").map { it.toInt() }
-    java.time.YearMonth.of(y, m)
-        .format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy"))
-} catch (_: Exception) { monthKey }
