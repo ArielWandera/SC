@@ -5,25 +5,24 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE transactions ADD COLUMN balance INTEGER")
+        // Merge "AM Global Pay" into "Airtel Virtual Card" — same Airtel virtual card service.
+        // Case A: both rows exist → re-point transactions, delete AM Global Pay row.
+        // Case B: only AM Global Pay exists (no card loads ever stored) → rename it in place.
         db.execSQL("""
-            CREATE TABLE IF NOT EXISTS user_bundles (
-                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                network TEXT NOT NULL,
-                type TEXT NOT NULL,
-                series TEXT NOT NULL,
-                size_mb INTEGER,
-                minutes INTEGER,
-                price INTEGER NOT NULL,
-                validity_days INTEGER NOT NULL,
-                time_restriction TEXT NOT NULL DEFAULT 'NONE',
-                active_window_start INTEGER,
-                active_window_end INTEGER,
-                is_on_net INTEGER NOT NULL DEFAULT 0,
-                app_restriction TEXT,
-                dial_code TEXT,
-                created_at INTEGER NOT NULL
-            )
+            UPDATE transactions
+            SET merchant_id = (SELECT id FROM merchants WHERE raw_sender = 'Airtel Virtual Card' LIMIT 1)
+            WHERE merchant_id = (SELECT id FROM merchants WHERE raw_sender = 'AM Global Pay' LIMIT 1)
+              AND EXISTS (SELECT 1 FROM merchants WHERE raw_sender = 'Airtel Virtual Card')
+        """.trimIndent())
+        db.execSQL("""
+            DELETE FROM merchants WHERE raw_sender = 'AM Global Pay'
+              AND EXISTS (SELECT 1 FROM merchants WHERE raw_sender = 'Airtel Virtual Card')
+        """.trimIndent())
+        db.execSQL("""
+            UPDATE merchants
+            SET raw_sender = 'Airtel Virtual Card', display_name = 'Airtel Virtual Card'
+            WHERE raw_sender = 'AM Global Pay'
+              AND NOT EXISTS (SELECT 1 FROM merchants WHERE raw_sender = 'Airtel Virtual Card')
         """.trimIndent())
     }
 }

@@ -20,5 +20,8 @@ data class Person(
     val phoneNumber: String? = null,
 
     @ColumnInfo(name = "group_name")
-    val groupName: String
+    val groupName: String,
+
+    @ColumnInfo(name = "confirmed")
+    val confirmed: Boolean = false
 )

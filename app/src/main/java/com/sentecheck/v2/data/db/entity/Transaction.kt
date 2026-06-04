@@ -28,7 +28,12 @@ import androidx.room.PrimaryKey
         Index(value = ["person_id"]),
         Index(value = ["timestamp"]),
         Index(value = ["sms_id"], unique = true),
-        Index(value = ["content_hash"])
+        Index(value = ["content_hash"]),
+        // Composite indices for getLatestBalanceForSlot / getEarliestTxnWithBalanceAfter /
+        // getLatestTxnWithBalanceBefore — all use sim_slot + timestamp ORDER BY DESC/ASC LIMIT 1
+        Index(value = ["sim_slot", "is_deleted", "timestamp"]),
+        // For getLatestSavingsBalance / getLastSavingsBalanceForMonth
+        Index(value = ["savings_balance", "is_deleted", "timestamp"])
     ]
 )
 data class Transaction(
@@ -73,6 +78,9 @@ data class Transaction(
 
     @ColumnInfo(name = "balance")
     val balance: Long? = null,
+
+    @ColumnInfo(name = "savings_balance")
+    val savingsBalance: Long? = null,
 
     @ColumnInfo(name = "content_hash")
     val contentHash: String,

@@ -37,6 +37,15 @@ interface LoanDao {
     @Query("SELECT SUM(amount_paid) FROM loan_payments WHERE loan_id = :loanId")
     suspend fun totalPaidForLoan(loanId: Long): Long?
 
+    @Query("SELECT * FROM loans WHERE source_transaction_id = :txnId LIMIT 1")
+    suspend fun findBySourceTransaction(txnId: Long): Loan?
+
+    @Query("UPDATE loans SET due_date = :dueDate, rate = :rate WHERE source_transaction_id = :txnId AND due_date IS NULL")
+    suspend fun patchDueDateAndRate(txnId: Long, dueDate: Long, rate: Double)
+
+    @Query("SELECT * FROM loans WHERE due_date IS NOT NULL AND due_date BETWEEN :fromMs AND :toMs")
+    suspend fun getLoansDueBetween(fromMs: Long, toMs: Long): List<Loan>
+
     @Query("DELETE FROM loans")
     suspend fun deleteAll()
 

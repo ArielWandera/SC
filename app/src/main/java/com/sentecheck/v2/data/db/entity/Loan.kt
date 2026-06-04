@@ -27,6 +27,12 @@ data class Loan(
     @ColumnInfo(name = "start_date")
     val startDate: Long,
 
+    @ColumnInfo(name = "due_date")
+    val dueDate: Long? = null,
+
+    @ColumnInfo(name = "source_transaction_id")
+    val sourceTransactionId: Long? = null,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long
 )

@@ -14,6 +14,9 @@ interface PersonDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(person: Person): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(person: Person): Long
+
     @Update
     suspend fun update(person: Person)
 
@@ -22,6 +25,9 @@ interface PersonDao {
 
     @Query("SELECT * FROM people WHERE phone_number = :phoneNumber LIMIT 1")
     suspend fun findByPhone(phoneNumber: String): Person?
+
+    @Query("SELECT * FROM people WHERE name = :name AND group_name = :groupName LIMIT 1")
+    suspend fun findByNameAndGroup(name: String, groupName: String): Person?
 
     @Query("SELECT * FROM people ORDER BY name ASC")
     fun getAll(): Flow<List<Person>>

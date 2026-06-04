@@ -22,6 +22,9 @@ interface UserBundleDao {
     @Query("DELETE FROM user_bundles WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("SELECT * FROM user_bundles ORDER BY price ASC")
+    suspend fun getAllList(): List<UserBundle>
+
     @Query("DELETE FROM user_bundles")
     suspend fun deleteAll()
 }
