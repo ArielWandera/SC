@@ -30,3 +30,7 @@ keystore.properties
 app/release/
 *.apk
 *.aab
+
+# Private planning and work-in-progress docs
+TODO.md
+docs/
