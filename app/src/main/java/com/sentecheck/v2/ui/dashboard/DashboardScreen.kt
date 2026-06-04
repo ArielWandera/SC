@@ -17,18 +17,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,27 +41,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.sentecheck.v2.domain.model.MonthSummary
+import com.sentecheck.v2.domain.model.RankedReceiver
 import com.sentecheck.v2.domain.model.RankedSpender
+import com.sentecheck.v2.domain.model.SimBalance
 import com.sentecheck.v2.navigation.Screen
 import com.sentecheck.v2.ui.common.Formatters
-import com.sentecheck.v2.ui.theme.CategoryBetting
-import com.sentecheck.v2.ui.theme.CategoryBusiness
-import com.sentecheck.v2.ui.theme.CategoryEntertainment
-import com.sentecheck.v2.ui.theme.CategoryFood
-import com.sentecheck.v2.ui.theme.CategoryOther
-import com.sentecheck.v2.ui.theme.CategoryShopping
-import com.sentecheck.v2.ui.theme.CategoryTransport
-import com.sentecheck.v2.ui.theme.CategoryUtilities
 import com.sentecheck.v2.ui.theme.DarkSurface
 import com.sentecheck.v2.ui.theme.GoldAccent
 import com.sentecheck.v2.ui.theme.NegativeRed
 import com.sentecheck.v2.ui.theme.PositiveGreen
-import com.sentecheck.v2.ui.theme.TextSecondaryDark
 
 @Composable
 fun DashboardScreen(
@@ -72,18 +70,20 @@ fun DashboardScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
 
-        // ── Fixed header: month nav + settings icon ──────────────────────────
+        // ── Fixed header ─────────────────────────────────────────────────────
         DashboardHeader(
             monthLabel   = state.summary?.monthLabel
                 ?: Formatters.monthLabel(state.currentMonthKey),
             canGoBack    = state.canGoBack,
             canGoForward = state.canGoForward,
+            hasGaps      = state.hasGaps,
             onBack       = { vm.goToPreviousMonth() },
             onForward    = { vm.goToNextMonth() },
+            onGapWarning = { navController.navigate(Screen.Insights.route) },
             onSettings   = { navController.navigate(Screen.Settings.route) }
         )
 
-        // ── Scrollable content ────────────────────────────────────────────────
+        // ── Scrollable content ───────────────────────────────────────────────
         LazyColumn(
             modifier            = Modifier
                 .weight(1f)
@@ -91,40 +91,59 @@ fun DashboardScreen(
             contentPadding      = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
-                state.summary?.let { SummarySection(it) }
-            }
 
-            val spenders = when (state.filter) {
-                DashboardFilter.IN -> emptyList()
-                else               -> state.rankedSpenders.take(5)
-            }
-
-            if (spenders.isEmpty()) {
-                item { EmptySpenders() }
-            } else {
+            // Unknown count warning chip — shown when there are unrecognised SMS
+            if (state.unknownCount > 0) {
                 item {
-                    Text(
-                        text  = "Where your money went",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                items(
-                    items = spenders,
-                    key   = { it.merchantId }
-                ) { spender ->
-                    RankedSpenderRow(
-                        spender      = spender,
-                        rank         = spenders.indexOf(spender) + 1,
-                        totalOut     = state.summary?.totalOut ?: 0L,
-                        onClick      = {
-                            if (spender.aggregateType == null) {
-                                navController.navigate(Screen.MerchantDetail.route(spender.merchantId))
-                            }
+                    UnknownWarningChip(
+                        count = state.unknownCount,
+                        onClick = {
+                            navController.navigate(
+                                Screen.Transactions.deepLink(type = "UNKNOWN")
+                            )
                         }
                     )
                 }
+            }
+
+            // SIM balances + savings card
+            if (state.simBalances.isNotEmpty() || state.savingsBalance != null) {
+                item {
+                    BalanceRow(
+                        balances              = state.simBalances,
+                        savingsBalance        = state.savingsBalance,
+                        monthSavingsNet       = state.monthSavingsNet,
+                        closingSavingsBalance = state.closingSavingsBalance
+                    )
+                }
+            }
+
+            // Summary cards
+            item {
+                state.summary?.let {
+                    SummarySection(
+                        summary         = it,
+                        monthKey        = state.currentMonthKey,
+                        closingBalance  = state.closingBalance,
+                        navController   = navController
+                    )
+                }
+            }
+
+            // Top this month — side by side
+            val receivers = state.topReceivers.take(5)
+            val spenders  = state.rankedSpenders.take(5)
+            if (receivers.isNotEmpty() || spenders.isNotEmpty()) {
+                item {
+                    TopThisMonth(
+                        receivers     = receivers,
+                        spenders      = spenders,
+                        monthKey      = state.currentMonthKey,
+                        navController = navController
+                    )
+                }
+            } else {
+                item { EmptySpenders() }
             }
 
             item { Spacer(Modifier.height(16.dp)) }
@@ -139,37 +158,45 @@ private fun DashboardHeader(
     monthLabel:   String,
     canGoBack:    Boolean,
     canGoForward: Boolean,
+    hasGaps:      Boolean,
     onBack:       () -> Unit,
     onForward:    () -> Unit,
+    onGapWarning: () -> Unit,
     onSettings:   () -> Unit
 ) {
     Row(
-        modifier            = Modifier
+        modifier              = Modifier
             .fillMaxWidth()
             .height(56.dp)
             .padding(horizontal = 4.dp),
-        verticalAlignment   = Alignment.CenterVertically,
+        verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Back arrow — hidden (not just disabled) when at earliest month
         IconButton(onClick = onBack, enabled = canGoBack) {
             Icon(
                 Icons.Filled.KeyboardArrowLeft,
                 contentDescription = "Previous month",
-                tint = if (canGoBack) MaterialTheme.colorScheme.onSurface
-                       else Color.Transparent
+                tint = if (canGoBack) MaterialTheme.colorScheme.onSurface else Color.Transparent
             )
         }
 
         Text(
-            text       = monthLabel,
-            style      = MaterialTheme.typography.titleLarge,
-            color      = MaterialTheme.colorScheme.onSurface,
-            modifier   = Modifier.clickable { /* TODO: open month picker */ }
+            text     = monthLabel,
+            style    = MaterialTheme.typography.titleLarge,
+            color    = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.clickable { /* TODO: month picker */ }
         )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Forward arrow — remove completely when on current month
+            if (hasGaps) {
+                IconButton(onClick = onGapWarning) {
+                    Icon(
+                        Icons.Filled.Warning,
+                        contentDescription = "Balance gaps detected",
+                        tint = Color(0xFFFFA000)
+                    )
+                }
+            }
             if (canGoForward) {
                 IconButton(onClick = onForward) {
                     Icon(
@@ -181,7 +208,6 @@ private fun DashboardHeader(
             } else {
                 Spacer(Modifier.width(48.dp))
             }
-
             IconButton(onClick = onSettings) {
                 Icon(
                     Icons.Filled.Settings,
@@ -193,36 +219,118 @@ private fun DashboardHeader(
     }
 }
 
+// ── Balance row ───────────────────────────────────────────────────────────────
+
+@Composable
+private fun BalanceRow(
+    balances: List<SimBalance>,
+    savingsBalance: Long?,
+    monthSavingsNet: Long?,
+    closingSavingsBalance: Long?
+) {
+    var savingsRevealed by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (balances.isNotEmpty()) {
+            Row(
+                modifier              = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                balances.forEach { sb ->
+                    val subText = when {
+                        sb.advanceAvailable != null && sb.advanceAvailable > 0 ->
+                            "advance: ${Formatters.formatCompact(sb.advanceAvailable)} left"
+                        sb.cardBalance != null && sb.cardBalance > 0 ->
+                            "card: ${Formatters.formatCompact(sb.cardBalance)}"
+                        else -> null
+                    }
+                    SummaryCard(
+                        label    = sb.simLabel.uppercase(),
+                        amount   = Formatters.formatAmount(sb.balance),
+                        color    = GoldAccent,
+                        subText  = subText,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            if (balances.size >= 2) {
+                SummaryCard(
+                    label    = "TOTAL BALANCE",
+                    amount   = Formatters.formatAmount(balances.sumOf { it.balance }),
+                    color    = GoldAccent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        if (savingsBalance != null) {
+            // Past months: main value = closing balance for that month; subtext = net movement.
+            // Current month: main value = latest balance; subtext = net movement so far.
+            val displayAmount = if (savingsRevealed) {
+                Formatters.formatAmount(closingSavingsBalance ?: savingsBalance)
+            } else "••••••"
+            val savingsSubText = monthSavingsNet?.let { net ->
+                val sign = if (net > 0) "+" else "−"
+                val abs  = if (net > 0) net else -net
+                "net: $sign${Formatters.formatCompact(abs)}"
+            }
+            SummaryCard(
+                label    = "MOKASH SAVINGS",
+                amount   = displayAmount,
+                color    = GoldAccent,
+                subText  = savingsSubText,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { savingsRevealed = !savingsRevealed }
+            )
+        }
+    }
+}
+
 // ── Summary section ───────────────────────────────────────────────────────────
 
 @Composable
-private fun SummarySection(summary: MonthSummary) {
+private fun SummarySection(
+    summary:        com.sentecheck.v2.domain.model.MonthSummary,
+    monthKey:       String,
+    closingBalance: Long?,
+    navController:  NavController
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Row 1: IN + OUT equal width
         Row(
-            modifier            = Modifier.fillMaxWidth(),
+            modifier              = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SummaryCard(
-                label  = "MONEY IN",
-                amount = Formatters.formatCompact(summary.totalIn),
-                color  = PositiveGreen,
-                modifier = Modifier.weight(1f)
+                label    = "MONEY IN",
+                amount   = Formatters.formatCompact(summary.totalIn),
+                color    = PositiveGreen,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable {
+                        navController.navigate(
+                            Screen.Transactions.deepLink(monthKey, "IN")
+                        )
+                    }
             )
             SummaryCard(
-                label  = "MONEY OUT",
-                amount = Formatters.formatCompact(summary.totalOut),
-                color  = NegativeRed,
-                modifier = Modifier.weight(1f)
+                label    = "MONEY OUT",
+                amount   = Formatters.formatCompact(summary.totalOut),
+                color    = NegativeRed,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable {
+                        navController.navigate(
+                            Screen.Transactions.deepLink(monthKey, "OUT")
+                        )
+                    }
             )
         }
-        // Row 2: NET full width, larger
         SummaryCard(
             label    = "NET",
             amount   = Formatters.formatCompact(summary.net),
             color    = if (summary.net >= 0) GoldAccent else NegativeRed,
             modifier = Modifier.fillMaxWidth(),
-            heroSize = true
+            heroSize = true,
+            subText  = closingBalance?.let { "closing bal. ${Formatters.formatCompact(it)}" }
         )
     }
 }
@@ -233,7 +341,8 @@ private fun SummaryCard(
     amount:   String,
     color:    Color,
     modifier: Modifier = Modifier,
-    heroSize: Boolean  = false
+    heroSize: Boolean  = false,
+    subText:  String?  = null
 ) {
     Box(
         modifier = modifier
@@ -248,120 +357,182 @@ private fun SummaryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(4.dp))
-            Text(
+            AutoSizeText(
                 text       = amount,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
-                fontSize   = if (heroSize) 26.sp else 20.sp,
+                maxFontSize = if (heroSize) 26.sp else 20.sp,
                 color      = color,
-                lineHeight = if (heroSize) 32.sp else 26.sp
             )
+            if (subText != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text  = subText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
-// ── Ranked spenders ───────────────────────────────────────────────────────────
+@Composable
+private fun AutoSizeText(
+    text: String,
+    fontFamily: FontFamily,
+    fontWeight: FontWeight,
+    maxFontSize: TextUnit,
+    color: Color,
+) {
+    var fontSize by remember(text) { mutableStateOf(maxFontSize) }
+    Text(
+        text            = text,
+        fontFamily      = fontFamily,
+        fontWeight      = fontWeight,
+        fontSize        = fontSize,
+        color           = color,
+        maxLines        = 1,
+        softWrap        = false,
+        overflow        = TextOverflow.Visible,
+        onTextLayout    = { result ->
+            if (result.hasVisualOverflow && fontSize > 10.sp) {
+                fontSize *= 0.9f
+            }
+        }
+    )
+}
+
+// ── Top this month — side by side ─────────────────────────────────────────────
 
 @Composable
-private fun RankedSpenderRow(
-    spender:  RankedSpender,
-    rank:     Int,
-    totalOut: Long,
-    onClick:  () -> Unit
+private fun TopThisMonth(
+    receivers:     List<RankedReceiver>,
+    spenders:      List<RankedSpender>,
+    monthKey:      String,
+    navController: NavController
 ) {
-    val catColor = categoryColor(spender.category)
-    val pct = if (totalOut > 0) (spender.amount * 100L / totalOut).toInt() else 0
+    Column {
+        Text(
+            text       = "Top this month",
+            style      = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color      = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier              = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment     = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text  = "Received",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PositiveGreen,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+                if (receivers.isEmpty()) {
+                    Text(
+                        text  = "None this month",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    receivers.forEach { r ->
+                        CompactTopRow(
+                            name    = r.name,
+                            amount  = Formatters.formatCompact(r.amount),
+                            color   = PositiveGreen,
+                            onClick = {
+                                when {
+                                    r.aggregateType != null -> navController.navigate(Screen.Transactions.deepLink(monthKey, type = r.aggregateType))
+                                    r.merchantId    != null -> navController.navigate(Screen.MerchantDetail.route(r.merchantId))
+                                    r.personId      != null -> navController.navigate(Screen.PersonDetail.route(r.personId))
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text  = "Sent",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NegativeRed,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+                if (spenders.isEmpty()) {
+                    Text(
+                        text  = "None this month",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    spenders.forEach { s ->
+                        CompactTopRow(
+                            name    = s.name,
+                            amount  = Formatters.formatCompact(s.amount),
+                            color   = NegativeRed,
+                            onClick = {
+                                when {
+                                    s.personId != null      -> navController.navigate(Screen.PersonDetail.route(s.personId))
+                                    s.aggregateType != null -> navController.navigate(Screen.Transactions.deepLink(monthKey, type = s.aggregateType))
+                                    else                    -> navController.navigate(Screen.MerchantDetail.route(s.merchantId))
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun CompactTopRow(
+    name:    String,
+    amount:  String,
+    color:   Color,
+    onClick: () -> Unit
+) {
     Row(
-        modifier = Modifier
+        modifier          = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Rank number: 01, 02…
-        Text(
-            text     = "%02d".format(rank),
-            style    = MaterialTheme.typography.labelSmall,
-            color    = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(24.dp)
-        )
-
-        Spacer(Modifier.width(8.dp))
-
-        // Category colour dot
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(6.dp)
                 .clip(CircleShape)
-                .background(catColor)
+                .background(color)
         )
-
-        Spacer(Modifier.width(10.dp))
-
-        // Merchant name
+        Spacer(Modifier.width(6.dp))
         Text(
-            text     = spender.name,
-            style    = MaterialTheme.typography.bodyMedium,
+            text     = name,
+            style    = MaterialTheme.typography.bodySmall,
             color    = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-
-        Spacer(Modifier.width(8.dp))
-
-        // Amount + percentage
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text       = Formatters.formatCompact(spender.amount),
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color      = NegativeRed
-            )
-            Text(
-                text  = "$pct%",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-// ── Shared utilities ──────────────────────────────────────────────────────────
-
-@Composable
-fun CategoryPill(category: String) {
-    val color = categoryColor(category)
-    Surface(
-        shape    = RoundedCornerShape(50),
-        color    = color.copy(alpha = 0.15f),
-        modifier = Modifier.padding(top = 2.dp)
-    ) {
+        Spacer(Modifier.width(4.dp))
         Text(
-            text     = category.lowercase().replaceFirstChar { it.uppercase() },
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            style    = MaterialTheme.typography.labelSmall,
-            color    = color
+            text       = amount,
+            style      = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color      = color
         )
     }
-}
-
-fun categoryColor(category: String): Color = when (category.uppercase()) {
-    "BETTING"       -> CategoryBetting
-    "FOOD"          -> CategoryFood
-    "TRANSPORT"     -> CategoryTransport
-    "UTILITIES"     -> CategoryUtilities
-    "SHOPPING"      -> CategoryShopping
-    "ENTERTAINMENT" -> CategoryEntertainment
-    "BUSINESS"      -> CategoryBusiness
-    else            -> CategoryOther
 }
 
 @Composable
 private fun EmptySpenders() {
     Box(
-        modifier = Modifier
+        modifier         = Modifier
             .fillMaxWidth()
             .padding(vertical = 32.dp),
         contentAlignment = Alignment.Center
@@ -383,6 +554,43 @@ private fun EmptySpenders() {
 }
 
 @Composable
+private fun UnknownWarningChip(count: Int, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        color = Color(0xFFFFF8E1),
+        shape = RoundedCornerShape(8.dp),
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                Icons.Filled.Warning,
+                contentDescription = null,
+                tint = Color(0xFFFFA000),
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "$count unrecognised message${if (count == 1) "" else "s"} — some transactions may be missing",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF5D4037),
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Review",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFFFA000)
+            )
+        }
+    }
+}
+
+@Composable
 private fun DashboardSkeleton() {
     Column(
         modifier            = Modifier
@@ -390,7 +598,6 @@ private fun DashboardSkeleton() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header skeleton
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -398,7 +605,6 @@ private fun DashboardSkeleton() {
                 .clip(RoundedCornerShape(4.dp))
                 .background(DarkSurface)
         )
-        // IN + OUT row
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(2) {
                 Box(
@@ -410,7 +616,6 @@ private fun DashboardSkeleton() {
                 )
             }
         }
-        // NET
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -418,7 +623,6 @@ private fun DashboardSkeleton() {
                 .clip(RoundedCornerShape(4.dp))
                 .background(DarkSurface)
         )
-        // List rows
         repeat(4) {
             Box(
                 modifier = Modifier

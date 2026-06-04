@@ -41,8 +41,11 @@ object Formatters {
     }
 
     fun monthLabel(monthKey: String): String {
-        val (y, m) = monthKey.split("-").map { it.toInt() }
-        return YearMonth.of(y, m).format(monthYearFormatter)
+        val parts = monthKey.split("-")
+        if (parts.size < 2) return monthKey
+        val y = parts[0].toIntOrNull() ?: return monthKey
+        val m = parts[1].toIntOrNull() ?: return monthKey
+        return runCatching { YearMonth.of(y, m).format(monthYearFormatter) }.getOrDefault(monthKey)
     }
 
     fun currentMonthKey(): String {

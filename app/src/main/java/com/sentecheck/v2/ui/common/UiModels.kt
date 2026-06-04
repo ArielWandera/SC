@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 data class TransactionUiModel(
     val id: Long,
     val amount: String,          // "UGX 10,000"
+    val rawAmount: Long,         // raw UGX value for arithmetic
     val amountPositive: Boolean, // true = green (IN), false = red (OUT)
     val counterparty: String,    // merchant name, person name, or type label
     val dateLabel: String,       // "Today, 11:32 PM"
@@ -21,7 +22,9 @@ data class TransactionUiModel(
     val rawBody: String? = null,
     val feeAndTax: Long? = null,
     val note: String? = null,
-    val contextNote: String? = null
+    val contextNote: String? = null,
+    val isPendingAmount: Boolean = false,
+    val toSimLabel: String? = null   // non-null for internal transfers: the destination SIM label
 )
 
 @Immutable

@@ -37,3 +37,25 @@ val CategoryShopping      = Color(0xFF8E24AA)
 val CategoryEntertainment = Color(0xFFD81B60)
 val CategoryBusiness      = Color(0xFF546E7A)
 val CategoryOther         = Color(0xFF90A4AE)
+
+fun categoryColor(category: String): Color = when (category) {
+    "BETTING"       -> CategoryBetting
+    "FOOD"          -> CategoryFood
+    "TRANSPORT"     -> CategoryTransport
+    "UTILITIES"     -> CategoryUtilities
+    "SHOPPING"      -> CategoryShopping
+    "ENTERTAINMENT" -> CategoryEntertainment
+    "BUSINESS"      -> CategoryBusiness
+    else            -> CategoryOther
+}
+
+fun categoryLabel(category: String): String = when (category) {
+    "BETTING"       -> "Betting"
+    "FOOD"          -> "Food"
+    "TRANSPORT"     -> "Transport"
+    "UTILITIES"     -> "Utilities"
+    "SHOPPING"      -> "Shopping"
+    "ENTERTAINMENT" -> "Entertainment"
+    "BUSINESS"      -> "Business"
+    else            -> "Other"
+}

@@ -1,8 +1,8 @@
 package com.sentecheck.v2.ui.main
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.Box
@@ -30,13 +30,11 @@ data class BottomNavItem(
     val icon:  ImageVector
 )
 
-// Settings is intentionally absent — it lives in the Dashboard header gear icon.
-// Loans is intentionally absent — accessible from Settings.
 val bottomNavItems = listOf(
     BottomNavItem(Screen.Home.route,         "Home",         Icons.Filled.Home),
     BottomNavItem(Screen.Transactions.route, "Transactions", Icons.Filled.List),
     BottomNavItem(Screen.People.route,       "People",       Icons.Filled.Person),
-    BottomNavItem(Screen.Insights.route,     "Insights",     Icons.Filled.Insights),
+    BottomNavItem(Screen.Finance.route,      "Finance",      Icons.Filled.AccountBalance),
 )
 
 @Composable
